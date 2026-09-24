@@ -1,0 +1,38 @@
+import type { Request, Response } from "express";
+import pool from "../../config/database.js";
+
+export const getUserData = async (req: Request, res: Response) => {
+
+    try {
+
+        // userAuth middleware attaches the authenticated user's ID to req.
+        const userId = req.userId; 
+
+        const user = await pool.query(
+            "SELECT id, name, is_account_verified FROM common.users WHERE id = $1",
+            [userId]
+        );
+
+        if((user.rowCount ?? 0) === 0){
+            return res.json({success: false, message: "User not found"});
+        };
+
+        // Return only the user fields needed by the frontend.
+        // Avoid sending sensitive fields such as the password or OTPs.
+        const userName = user.rows[0].name;
+        const isAccountVerified = user.rows[0].is_account_verified
+
+        res.json({
+            success: true,
+            userData: {
+                name: userName,
+                isAccountVerified: isAccountVerified
+            }
+        });
+        
+    } catch (error) {
+        return res.json({success: false, message: error instanceof Error ? error.message : "Something went wrong"});
+        
+    };
+};
+
