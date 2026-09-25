@@ -31,7 +31,7 @@ async function migrate() {
                 [file]
             );
 
-            if (result.rowCount > 0) {
+            if (result.rowCount && result.rowCount > 0) {
                 console.log(`Skipping ${file}`);
                 continue;
             }

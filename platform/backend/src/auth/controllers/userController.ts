@@ -1,6 +1,8 @@
 import type { Request, Response } from "express";
 import pool from "../../config/database.js";
 
+
+
 export const getUserData = async (req: Request, res: Response) => {
 
     try {

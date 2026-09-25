@@ -4,6 +4,7 @@ import express from "express";
 import pool from "./config/database.js";
 import authRouter from "./auth/routes/authRoutes.js";
 import userRouter from "./auth/routes/userRoutes.js";
+import oauthRouter from "./auth/routes/oauthRoutes.js";
 
 const app = express();
 
@@ -13,6 +14,7 @@ const PORT = process.env.PORT || 4000;
 app.get("/", (req, res) => res.send("QuestAI backend is running"));
 app.use('/api/auth', authRouter);
 app.use('/api/user', userRouter);
+app.use('/api/oauth', oauthRouter);
 
 // connect db
 const connectDB = async () => {
