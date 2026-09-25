@@ -13,6 +13,7 @@
   "license": "ISC",
   "devDependencies": {
     "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/nodemailer": "^8.0.2",
@@ -20,6 +21,9 @@
     "@types/passport-github2": "^1.2.9",
     "@types/passport-google-oauth20": "^2.0.17",
     "@types/pg": "^8.23.1",
+    "cors": "^2.8.6",
+    "install": "^0.13.0",
+    "npm": "^12.1.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },

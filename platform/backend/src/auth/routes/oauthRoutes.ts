@@ -10,7 +10,10 @@ const oauthRouter = express.Router();
 // Google OAuth
 oauthRouter.get(
     '/google',
-    passport.authenticate('google', { session: false })
+    passport.authenticate('google', { 
+        scope: ["profile", "email"],
+        session: false 
+    })
 );
 
 oauthRouter.get(
@@ -42,7 +45,7 @@ oauthRouter.get(
                 maxAge: 7 * 24 * 60 * 60 * 1000
             });
 
-            return res.json({success: true});
+            return res.redirect("http://localhost:5173/");
             
         } catch (error) {
 
@@ -58,7 +61,10 @@ oauthRouter.get(
 // GitHub OAuth
 oauthRouter.get(
     '/github',
-    passport.authenticate('github', { session: false })
+    passport.authenticate('github', { 
+        scope: ['user:email'],
+        session: false 
+    })
 );
 
 oauthRouter.get(
@@ -90,7 +96,7 @@ oauthRouter.get(
                 maxAge: 7 * 24 * 60 * 60 * 1000
             });
 
-            return res.json({success: true});
+            return res.redirect("http://localhost:5173/");
             
         } catch (error) {
 
