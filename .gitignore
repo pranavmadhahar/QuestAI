@@ -31,6 +31,9 @@ env/
 .pytest_cache/
 .mypy_cache/
 
+# Python packaging
+*.egg-info/
+
 # ==============================
 # Frontend
 # ==============================
