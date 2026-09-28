@@ -71,9 +71,16 @@ const Navbar = () => {
   }
 
   return (
-    <div className='w-full flex justify-between items-center p-4 sm:p-6 sm:px-24 absolute top-0'>
+    <div className='w-full flex justify-between items-center p-4 sm:p-6 sm:px-24 absolute top-0 bg-gray-800'>
 
-      <img src={assets.logo} alt="" className='w-28 sm:w-32' />
+      <div className='text-white flex flex-col text-2xl'>
+        <img src={assets.logo} alt="" />  {/* className='w-28 sm:w-32' */}
+        <span className='mt-1.5'>QuestAI</span>
+
+        </div>
+       
+      
+     
 
       {
         userData ? 
@@ -113,9 +120,9 @@ const Navbar = () => {
         // Show login button when no user data is available.
         : <button 
             onClick={() => navigate('/login')}
-            className='flex items-center gap-2 border border-gray-500 rounded-full px-6 py-2 text-gray-800 hover:bg-gray-100 transition-all cursor-pointer'
+            className='flex items-center gap-2 border border-gray-500 rounded-full px-6 py-2 text-white hover:bg-white hover:text-gray-800 transition-all cursor-pointer'
           >
-            Login <img src={assets.arrow_icon} alt="" /> 
+            Login <img className='text-white' src={assets.arrow_icon} alt="" /> 
           </button>
       }
 
