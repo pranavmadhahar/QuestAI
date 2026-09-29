@@ -34,6 +34,9 @@ env/
 # Python packaging
 *.egg-info/
 
+# Jupyter
+.ipynb_checkpoints/
+
 # ==============================
 # Frontend
 # ==============================
