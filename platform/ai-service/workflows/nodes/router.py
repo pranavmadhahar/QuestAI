@@ -1,6 +1,8 @@
 
-from typing import Literal
+from dotenv import load_dotenv
+load_dotenv()
 
+from typing import Literal
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import SystemMessage, HumanMessage
@@ -8,6 +10,14 @@ from langchain_core.messages import SystemMessage, HumanMessage
 
 class RouteDecision(BaseModel):
     route: Literal["study", "test", "nuanced"]
+
+
+llm = ChatOpenAI(
+    model="gpt-4o-mini",
+    temperature=0
+)
+
+router_llm = llm.with_structured_output(RouteDecision)
 
 
 system_prompt = """
@@ -39,15 +49,6 @@ Important:
 - Do not route a request to study merely because it is educational.
 - Choose exactly one route.
 """
-
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0
-)
-
-router_llm = llm.with_structured_output(RouteDecision)
-
 
 def route_query(query: str) -> RouteDecision:
     response = router_llm.invoke([
