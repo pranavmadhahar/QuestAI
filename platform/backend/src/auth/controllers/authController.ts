@@ -156,7 +156,7 @@ export const sendVerifyOtp = async (req: Request, res: Response) => {
     try {
 
         // userAuth middleware adds the authenticated user's ID to req.
-        const userId = req.userId; 
+        const userId = req.user!.id; 
         
         const user = await pool.query(
             "SELECT id, is_account_verified, email FROM common.users WHERE id = $1",
@@ -206,7 +206,7 @@ export const sendVerifyOtp = async (req: Request, res: Response) => {
 // Verify the account using the OTP submitted by the authenticated user.
 export const verifyEmail = async (req: Request, res: Response) => {
 
-    const userId = req.userId; 
+    const userId = req.user!.id; 
     const { otp } = req.body; 
 
     if(!userId || !otp){

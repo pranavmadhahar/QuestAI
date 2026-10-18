@@ -8,7 +8,7 @@ export const getUserData = async (req: Request, res: Response) => {
     try {
 
         // userAuth middleware attaches the authenticated user's ID to req.
-        const userId = req.userId; 
+        const userId = req.user!.id; 
 
         const user = await pool.query(
             "SELECT id, name, is_account_verified FROM common.users WHERE id = $1",

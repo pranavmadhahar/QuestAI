@@ -28,7 +28,7 @@ const userAuth = (req: Request, res: Response, next: NextFunction) => {
             "id" in tokenDecode &&
             typeof tokenDecode.id === "number"
         ) {
-            req.userId = tokenDecode.id;
+            req.user = { id: tokenDecode.id }
         } else {
             return res.json({
                 success: false,
