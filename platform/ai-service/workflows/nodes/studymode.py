@@ -6,9 +6,6 @@ load_dotenv()
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 
-import sys
-sys.path.append("..")
-
 from workflows.state import StudyState
 
 
@@ -17,40 +14,73 @@ llm = ChatOpenAI(
     temperature=0
 )
 
+
 study_prompt = ChatPromptTemplate.from_messages([
+
     (
         "system",
+
         """You are a study assistant.
 
-Answer the user's question using the provided study context.
-If the context does not contain enough information, say so.
+Answer the user's question clearly and accurately.
+
+If study context is provided:
+- Use it as the primary source for your answer.
+- Mention the sources of your answer when applicable.
+- If the context does not contain enough information, say so clearly.
+
+If no study context is provided:
+- Answer the question using your general knowledge.
+- Do not claim that the answer comes from the user's study material.
 
 Study context:
+
 {context}
+
+Sources:
+
+{sources}
+
 """
+
     ),
+
     (
+
         "human",
+
         """Conversation history:
+
 {history}
 
 Question:
+
 {query}
+
 """
+
     )
+
 ])
+
 
 def generate_answer(state: StudyState):
 
-    messages = study_prompt.format_messages(
-        context=context,
-        history=state["history"],
-        query=state["query"]
+    context = "\n\n".join(state.get("context") or [])
+    sources = state.get("sources") or []
+    history = state.get("messages", [])
+
+    prompt_messages = study_prompt.format_messages(
+        context=context or "No study context available.",
+        history=history,
+        query=state["query"],
+        sources=sources or "No document sources available.",
     )
 
-    response = llm.invoke(messages)
+    response = llm.invoke(prompt_messages)
 
     return {
-        "answer": response.content
+        "answer": response.content,
+        "messages": [response],
     }
 

@@ -2,13 +2,17 @@
 from dotenv import load_dotenv
 load_dotenv()
 
+from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 
-import sys
-sys.path.append("..")
-
 from workflows.state import TestState
+
+
+class TestQuestion(BaseModel):
+    question: str
+    options: list[str]
+    answer: str
 
 
 llm = ChatOpenAI(
@@ -16,39 +20,64 @@ llm = ChatOpenAI(
     temperature=0
 )
 
+test_llm = llm.with_structured_output(TestQuestion)
 
-test_prompt = ChatPromptTemplate.from_template(
-    """You are a study test generator.
 
-    Subject: {query}
-    Previous Q&A: {history}
+test_prompt = ChatPromptTemplate.from_messages([
+    (
+        "system",
+        """You are a test question generator for StudyQuest.
 
-    Use the retrieved study context below to generate the next question:
+Generate exactly one question using only the provided study context.
 
-    {context}
+Test type:
+{test_type}
 
-    IMPORTANT:
-    - Ask a question based only on the provided study context.
-    - Do not simply repeat the previous question.
-    - Explore a different aspect of the material.
-    - Vary between conceptual, applied, scenario-based, and
-      critical-thinking questions when appropriate.
-    - Keep the question clear and suitable for learning.
+Rules:
 
-    Respond ONLY in JSON with keys:
-    question, context"""
-)
+For MCQ:
+- Generate exactly 4 options.
+- Only one option must be correct.
+- Put the correct option in `answer`.
+- Make the incorrect options plausible.
 
-def generate_test(state: TestState):
+For open-ended:
+- Generate no options.
+- Return an empty list for `options`.
+- Put the expected/reference answer in `answer`.
 
-    messages = test_prompt.format(
+The question should test understanding rather than simply copying
+a sentence from the context.
+
+Study context:
+{context}
+"""
+    ),
+    (
+        "human",
+        """Subject:
+{query}
+
+Previously generated questions:
+{questions}
+
+Generate the next question."""
+    )
+])
+
+
+def generate_question(state: TestState):
+    questions = state.get("questions", [])
+
+    messages = test_prompt.format_messages(
+        test_type=state["test_type"],
+        context=state["context"],
         query=state["query"],
-        history=state["history"],
-        context=state["context"]
+        questions=questions,
     )
 
-    response = llm.invoke(messages)
+    response = test_llm.invoke(messages)
 
     return {
-        "question": response.content
+        "questions": questions + [response.model_dump()]
     }

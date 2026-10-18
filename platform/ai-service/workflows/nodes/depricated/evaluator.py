@@ -1,0 +1,60 @@
+from pydantic import BaseModel
+from langchain_openai import ChatOpenAI
+
+from workflows.state import TestState
+
+
+class AnswerEvaluation(BaseModel):
+    evaluations: list[dict]
+    score: int
+
+
+llm = ChatOpenAI(
+    model="gpt-4o-mini",
+    temperature=0
+)
+
+evaluator_llm = llm.with_structured_output(AnswerEvaluation)
+
+
+def evaluate_answers(state: TestState):
+
+    response = evaluator_llm.invoke(
+        f"""
+You are evaluating a student's completed test.
+
+Test type:
+{state["test_type"]}
+
+Questions and reference answers:
+{state["questions"]}
+
+Conversation history:
+{state["messages"]}
+
+Evaluate every question that was asked.
+
+For each question, provide:
+- question
+- user_answer
+- correct_answer
+- correct
+- feedback
+
+Then calculate the total score.
+
+For MCQ:
+- Compare the user's selected option with the correct answer.
+
+For open-ended:
+- Judge whether the user's answer correctly addresses
+  the question using the reference answer as guidance.
+
+Return the evaluations and total score.
+"""
+    )
+
+    return {
+        "evaluations": response.evaluations,
+        "score": response.score
+    }
