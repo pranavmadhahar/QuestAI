@@ -1,39 +1,20 @@
-
 from dotenv import load_dotenv
 load_dotenv()
-
-from typing import TypedDict
-from pydantic import BaseModel
-from langchain_openai import ChatOpenAI
-from langchain_core.prompts import ChatPromptTemplate
 
 import sys
 sys.path.append("..")
 
 from core.embeddings import embeddings
 from core.database import conn
-from workflows.state import StudyState
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0
-)
 
 
-
-def retrieve_context(state: StudyState):
-
-    query = state["query"]
-
-    # Convert the query into a vector
+def retrieve_context(query: str):
     query_embedding = embeddings.embed_query(query)
-
     vector = "[" + ",".join(map(str, query_embedding)) + "]"
 
-    # Find the most similar chunks
     with conn.cursor() as cur:
         cur.execute("""
-            SELECT content
+            SELECT content, file_id, chunk_index, metadata
             FROM studyquest.chunks
             ORDER BY embedding <=> %s::vector
             LIMIT 5;
@@ -42,8 +23,16 @@ def retrieve_context(state: StudyState):
         results = cur.fetchall()
 
     context = [row[0] for row in results]
+    sources = [
+        {
+            "file_id": file_id,
+            "chunk_index": chunk_index,
+            **(metadata or {}),
+        }
+        for _, file_id, chunk_index, metadata in results
+    ]
 
     return {
-        "context": context
+        "context": context,
+        "sources": sources,
     }
-

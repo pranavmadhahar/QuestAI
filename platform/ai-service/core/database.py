@@ -1,9 +1,15 @@
 
 import os
 import psycopg
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv("../../backend/.env")
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+BACKEND_ENV = PROJECT_ROOT.parent / "backend" / ".env"
+
+load_dotenv(BACKEND_ENV)
+
 
 conn = psycopg.connect(
     host=os.getenv("DB_HOST"),
