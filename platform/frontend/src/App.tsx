@@ -6,8 +6,10 @@ import EmailVerify from './pages/EmailVerify'
 import ResetPassword from './pages/ResetPassword'
 import ChatUI from './pages/ChatUI'
 
+
 import { ToastContainer } from 'react-toastify';
 
+import WSConnection from './components/WSConnection'
 
 const App = () => {
   return (
@@ -16,6 +18,7 @@ const App = () => {
       {/* Global container for displaying toast notifications. */}
       <ToastContainer />
 
+  
       {/* Define the application's client-side routes. */}
       <Routes>
 
@@ -24,6 +27,8 @@ const App = () => {
         <Route path='/email-verify' element={<EmailVerify />} />
         <Route path='/reset-password' element={<ResetPassword />} />
         <Route path='/chat' element={<ChatUI />}  />
+        <Route path="/ws-test" element={<WSConnection />} />
+       
         
       </Routes>
       

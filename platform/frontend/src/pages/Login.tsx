@@ -56,7 +56,7 @@ const Login = () => {
 
                     setIsLoggedIn(true);
                     getUserData();
-                    navigate("/");
+                    navigate("/chat", { replace: true });
 
                 } else {
 
@@ -77,7 +77,7 @@ const Login = () => {
 
                     setIsLoggedIn(true);
                     getUserData();
-                    navigate("/");
+                    navigate("/chat", { replace: true });
 
                 } else {
 

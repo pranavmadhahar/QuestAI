@@ -1,7 +1,58 @@
 @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap');
 @import "tailwindcss";
 
-*{
-    font-family: "Outfit", sans-serif;
+:root {
+font-family: "Outfit", sans-serif;
+color: #18181b;
+background: #ffffff;
+font-synthesis: none;
+text-rendering: optimizeLegibility;
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+
+--background: #ffffff;
+--sidebar: #f9fafb;
+--foreground: #18181b;
+--muted: #71717a;
+--border: #e4e4e7;
+--accent: #2563eb;
 }
 
+* {
+  box-sizing: border-box;
+  }
+
+html,
+body,
+#root {
+width: 100%;
+min-width: 320px;
+min-height: 100%;
+margin: 0;
+}
+
+body {
+min-height: 100vh;
+}
+
+button,
+input,
+textarea {
+font: inherit;
+}
+
+button {
+cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+outline: 2px solid var(--accent);
+outline-offset: 2px;
+}
+
+::selection {
+color: #ffffff;
+background: var(--accent);
+}
