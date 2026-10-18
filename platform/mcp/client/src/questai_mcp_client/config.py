@@ -6,6 +6,11 @@ BASE_DIR = Path(__file__).resolve().parents[3]
 
 load_dotenv(BASE_DIR / ".env")
 
+DB_URI = (
+    f"postgresql://{os.getenv('DB_USER')}:{os.getenv('DB_PASSWORD')}"
+    f"@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('DB_NAME')}"
+)
+
 
 print("TAVILY KEY LOADED:", bool(os.getenv("TAVILY_API_KEY")))
 print("TAVILY DEFAULTS:", os.getenv("DEFAULT_PARAMETERS"))
@@ -40,13 +45,13 @@ SERVERS = {
     },
     "memory": {
         "transport": "stdio",
-        "command": "npx",
+        "command": "node",
         "args": [
-            "-y",
-            "@modelcontextprotocol/server-memory"
+            "/home/pranav/Den/QuestAI/platform/mcp/server/knowledgegraph/dist/index.js"
         ],
         "env": {
-            "MEMORY_FILE_PATH": "/home/pranav/Den/QuestAI/platform/mcp/server/memory.jsonl"
+            "KNOWLEDGEGRAPH_STORAGE_TYPE": "postgresql",
+            "KNOWLEDGEGRAPH_CONNECTION_STRING": DB_URI
         }
     },
     "arxiv": {
@@ -122,8 +127,13 @@ SERVERS = {
             "@modelcontextprotocol/server-sequential-thinking",
         ],
     },
+    "todo": {
+        "transport": "stdio",
+        "command": "npx",
+        "args": [
+            "-y",
+            "@blizzy/mcp-task-manager"
+        ]
+    }
 
 }
-
-
-

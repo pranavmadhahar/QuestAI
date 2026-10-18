@@ -13,11 +13,11 @@ async def main():
         print(tool_name)
 
    
-    # result = await named_tools["get_file_contents"].ainvoke({
-    #     "owner": "fastapi",
-    #     "repo": "fastapi",
-    #     "path": "README.md"
+    # result = await named_tools["memory_search_knowledge"].ainvoke({
+    #     "query": "Python exception handling",
+    #     "searchMode": "fuzzy"
     # })
+
 
     # print(result)
 

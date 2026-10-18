@@ -6,25 +6,19 @@ from questai_mcp_client.config import SERVERS
 
 
 async def initialize_mcp():
-    print("1. Starting client")
-    print("SERVERS:", SERVERS)
 
-    client = MultiServerMCPClient(SERVERS)
-
-    print("2. Client created")
+    client = MultiServerMCPClient(
+    SERVERS,
+    tool_name_prefix=True
+    )
 
     tools = await client.get_tools()
 
-    print("3. Tools loaded")
-
     named_tools = {}
-
-    print("Available tools:")
     
     for tool in tools:
         named_tools[tool.name] = tool
-
-    # print (named_tools)
+        print(tool.name)
 
     return tools, named_tools
 
