@@ -1,5 +1,9 @@
+
 import json
 import logging
+from concurrent.futures import ThreadPoolExecutor
+
+import pika
 
 from messaging.rabbitmq import create_rabbitmq_channel
 from pipeline.rag_pipeline import run_rag_pipeline
@@ -33,6 +37,7 @@ def get_retry_count(headers):
 
 def consume_rag_jobs():
     connection, channel = create_rabbitmq_channel()
+    executor = ThreadPoolExecutor(max_workers=1)
 
     try:
         # Main exchange
@@ -87,11 +92,78 @@ def consume_rag_jobs():
             routing_key=DLQ_ROUTING_KEY,
         )
 
-        def process_message(ch, method, properties, body):
-            message = json.loads(body)
+        def finish_message(method, properties, body, error):
+            """
+            Acknowledge or reject a job on Pika's I/O thread.
+            This function must not be called directly from the worker thread.
+            """
+            if error is None:
+                channel.basic_ack(
+                    delivery_tag=method.delivery_tag,
+                )
+                print("RAG job completed successfully")
+                return
 
-            file_id = message["file_id"]
-            file_path = message["file_path"]
+            logger.error(
+                "RAG pipeline failed: %s",
+                error,
+                exc_info=(
+                    type(error),
+                    error,
+                    error.__traceback__,
+                ),
+            )
+
+            retry_count = get_retry_count(
+                properties.headers or {}
+            )
+
+            if retry_count + 1 >= MAX_RETRIES:
+                print("Maximum retries reached. Sending to DLQ.")
+
+                channel.basic_publish(
+                    exchange=EXCHANGE,
+                    routing_key=DLQ_ROUTING_KEY,
+                    body=body,
+                    properties=properties,
+                )
+
+                channel.basic_ack(
+                    delivery_tag=method.delivery_tag,
+                )
+            else:
+                print("Sending job to retry queue.")
+
+                channel.basic_nack(
+                    delivery_tag=method.delivery_tag,
+                    requeue=False,
+                )
+
+        def process_message(ch, method, properties, body):
+            """
+            Receive a RabbitMQ job quickly, then run the expensive
+            pipeline outside Pika's I/O thread.
+            """
+            try:
+                message = json.loads(body)
+                file_id = message["file_id"]
+                file_path = message["file_path"]
+
+            except (json.JSONDecodeError, KeyError, TypeError):
+                logger.exception("Invalid RAG job message")
+
+                # Invalid jobs cannot be processed successfully.
+                channel.basic_publish(
+                    exchange=EXCHANGE,
+                    routing_key=DLQ_ROUTING_KEY,
+                    body=body,
+                    properties=properties,
+                )
+
+                channel.basic_ack(
+                    delivery_tag=method.delivery_tag,
+                )
+                return
 
             retry_count = get_retry_count(
                 properties.headers or {}
@@ -102,47 +174,39 @@ def consume_rag_jobs():
                 f"(attempt {retry_count + 1})"
             )
 
-            try:
-                run_rag_pipeline(file_path, file_id)
+            future = executor.submit(
+                run_rag_pipeline,
+                file_path,
+                file_id,
+            )
 
-                ch.basic_ack(
-                    delivery_tag=method.delivery_tag
-                )
+            def on_pipeline_done(completed_future):
+                try:
+                    completed_future.result()
+                    error = None
+                except Exception as exc:
+                    error = exc
 
-                print("RAG job completed successfully")
-
-            except Exception as error:
-                logger.exception("RAG job failed")
-
-                if retry_count + 1 >= MAX_RETRIES:
-                    print("Maximum retries reached. Sending to DLQ.")
-
-                    logger.error(
-                        "RAG job permanently failed: file_id=%s, file_path=%s, retry_count=%s, error=%s",
-                        file_id,
-                        file_path,
-                        retry_count + 1,
-                        error,
+                try:
+                    connection.add_callback_threadsafe(
+                        lambda: finish_message(
+                            method,
+                            properties,
+                            body,
+                            error,
+                        )
+                    )
+                except pika.exceptions.ConnectionWrongStateError:
+                    logger.exception(
+                        "RabbitMQ connection closed before the job "
+                        "could be acknowledged or rejected. The job "
+                        "may be redelivered."
                     )
 
-                    ch.basic_publish(
-                        exchange=EXCHANGE,
-                        routing_key=DLQ_ROUTING_KEY,
-                        body=body,
-                        properties=properties,
-                    )
+            future.add_done_callback(on_pipeline_done)
 
-                    ch.basic_ack(
-                        delivery_tag=method.delivery_tag
-                    )
-
-                else:
-                    print("Sending job to retry queue.")
-
-                    ch.basic_nack(
-                        delivery_tag=method.delivery_tag,
-                        requeue=False,
-                    )
+        # Keep at most one job unacknowledged at a time.
+        channel.basic_qos(prefetch_count=1)
 
         channel.basic_consume(
             queue=QUEUE,
@@ -150,12 +214,14 @@ def consume_rag_jobs():
         )
 
         print(f"Waiting for messages in '{QUEUE}'...")
-
         channel.start_consuming()
 
-    except Exception as error:
-        print(f"Consumer error: {error}")
+    except Exception:
+        logger.exception("RAG consumer stopped unexpectedly")
         raise
 
     finally:
-        connection.close()
+        executor.shutdown(wait=False)
+
+        if connection.is_open:
+            connection.close()

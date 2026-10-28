@@ -1,6 +1,8 @@
 
 import json
+
 from langchain_core.documents import Document
+
 from core.database import conn
 
 
@@ -10,9 +12,7 @@ def store_chunks(
     file_id: int,
 ):
     with conn.cursor() as cur:
-
         for chunk, embedding in zip(chunks, embeddings):
-
             cur.execute(
                 """
                 INSERT INTO studyquest.chunks (
@@ -23,6 +23,7 @@ def store_chunks(
                     metadata
                 )
                 VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (file_id, chunk_index) DO NOTHING
                 """,
                 (
                     file_id,

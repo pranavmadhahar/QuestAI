@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "docling>=2.140.0",
     "dotenv>=0.9.9",
     "fonttools>=4.66.1",
     "ipykernel>=7.4.0",
