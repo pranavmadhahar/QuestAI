@@ -1,41 +1,39 @@
+
 import { Router } from "express";
 import multer from "multer";
 
 import userAuth from "../../../auth/middleware/userAuth.js";
-import { 
-    getDomainFilesController, 
-    uploadFileController, 
-    copyFileController, 
-    deleteFileController, 
+import {
+    getDomainFilesController,
+    uploadFileController,
+    copyFileController,
+    deleteFileController,
     listDomainContentsController,
-    searchFileController 
+    searchFileController
 } from "./fileController.js";
-
-
 
 const router = Router();
 
+const upload = multer({
+    storage: multer.memoryStorage()
+});
 
-// Get files inside a domain
+// Get files inside a domain.
 router.get(
     "/",
     userAuth,
     getDomainFilesController
 );
 
-// list domains,subdomains & files
+// Get a domain's files and nested subdomains.
 router.get(
     "/contents",
     userAuth,
     listDomainContentsController
 );
 
-// middleware required for upload file
-const upload = multer({
-    storage: multer.memoryStorage()
-});
-
-// upload file to a domain
+// Upload a file to a domain or subdomain.
+// Multipart fields: domainId, optional subdomainId, and file.
 router.post(
     "/",
     userAuth,
@@ -43,28 +41,26 @@ router.post(
     uploadFileController
 );
 
-// copy an existing file to a domain
+// Copy a file into a domain or subdomain.
+// Body: domainId, sourcePath, optional fileName and subdomainId.
 router.post(
     "/copy",
     userAuth,
     copyFileController
 );
 
-// delete a file from a domain
+// Delete a file.
 router.delete(
     "/:fileId",
     userAuth,
     deleteFileController
 );
 
-// search files
+// Search files by name.
 router.get(
     "/search",
     userAuth,
     searchFileController
 );
-
-
-
 
 export default router;

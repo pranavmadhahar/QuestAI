@@ -1,15 +1,42 @@
+
 import mime from "mime-types";
-import path from 'path';
+import path from "path";
 import pool from "../../../config/database.js";
-import { saveFile, copyFile, deleteFile, listFiles } from "../../../fileStorage.js";
+import {
+    saveFile,
+    copyFile,
+    deleteFile
+} from "../../../fileStorage.js";
 
+export type FileRow = {
+    id: number;
+    user_id: number;
+    domain_id: number;
+    subdomain_id: number | null;
+    name: string;
+    file_type: string;
+    storage_path: string;
+    created_at: Date;
+    updated_at: Date;
+};
 
-// Get all files inside a domain
+export type SubdomainNode = {
+    id: number;
+    user_id: number;
+    domain_id: number;
+    parent_id: number | null;
+    name: string;
+    created_at: Date;
+    updated_at: Date;
+    files: FileRow[];
+    subdomains: SubdomainNode[];
+};
+
+// Get all files inside a domain, including files assigned to subdomains.
 export async function getDomainFiles(
     userId: number,
     domainId: number
 ) {
-
     const result = await pool.query(
         `
         SELECT
@@ -33,8 +60,50 @@ export async function getDomainFiles(
     return result.rows;
 }
 
+// Validate domain ownership and optional subdomain placement.
+async function getDomainAndValidateSubdomain(
+    userId: number,
+    domainId: number,
+    subdomainId: number | null
+) {
+    const domainResult = await pool.query(
+        `
+        SELECT id, name
+        FROM studyquest.domains
+        WHERE id = $1
+          AND user_id = $2
+        `,
+        [domainId, userId]
+    );
 
-// Upload a file to a StudyQuest domain
+    if (domainResult.rows.length === 0) {
+        return null;
+    }
+
+    if (subdomainId !== null) {
+        const subdomainResult = await pool.query(
+            `
+            SELECT id
+            FROM studyquest.subdomains
+            WHERE id = $1
+              AND user_id = $2
+              AND domain_id = $3
+            `,
+            [subdomainId, userId, domainId]
+        );
+
+        if (subdomainResult.rows.length === 0) {
+            return null;
+        }
+    }
+
+    return domainResult.rows[0] as {
+        id: number;
+        name: string;
+    };
+}
+
+// Upload a file to a domain or one of its subdomains.
 export async function uploadFile(
     userId: number,
     domainId: number,
@@ -42,167 +111,170 @@ export async function uploadFile(
         originalname: string;
         mimetype: string;
         buffer: Buffer;
-    }
+    },
+    subdomainId: number | null = null
 ) {
-
-    // Find the domain and verify ownership
-    const domainResult = await pool.query(
-        `
-        SELECT id, name
-        FROM studyquest.domains
-        WHERE id = $1
-          AND user_id = $2
-        `,
-        [domainId, userId]
+    const domain = await getDomainAndValidateSubdomain(
+        userId,
+        domainId,
+        subdomainId
     );
 
-
-    if (domainResult.rows.length === 0) {
+    if (!domain) {
         return null;
     }
 
-
-    const domainName = domainResult.rows[0].name;
-
-
-    // Save the physical file
+    // Physical files remain stored directly inside the domain directory.
     const savedFile = await saveFile(
         userId,
-        domainName,
+        domain.name,
         file.originalname,
         file.buffer
     );
 
+    try {
+        const result = await pool.query(
+            `
+            INSERT INTO studyquest.files (
+                user_id,
+                domain_id,
+                subdomain_id,
+                name,
+                file_type,
+                storage_path
+            )
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING
+                id,
+                user_id,
+                domain_id,
+                subdomain_id,
+                name,
+                file_type,
+                storage_path,
+                created_at,
+                updated_at
+            `,
+            [
+                userId,
+                domainId,
+                subdomainId,
+                file.originalname,
+                file.mimetype,
+                savedFile.relativePath
+            ]
+        );
 
-    // Save file metadata
-    const result = await pool.query(
-        `
-        INSERT INTO studyquest.files (
-            user_id,
-            domain_id,
-            name,
-            file_type,
-            storage_path
-        )
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING
-            id,
-            user_id,
-            domain_id,
-            name,
-            file_type,
-            storage_path,
-            created_at,
-            updated_at
-        `,
-        [
+        return result.rows[0];
+    } catch (error) {
+        // Avoid leaving an uploaded file behind if metadata insertion fails.
+        await deleteFile(
             userId,
-            domainId,
-            file.originalname,
-            file.mimetype,
-            savedFile.relativePath
-        ]
-    );
+            domain.name,
+            file.originalname
+        ).catch((cleanupError) => {
+            console.error(
+                "Failed to clean up uploaded file:",
+                cleanupError
+            );
+        });
 
-
-    return result.rows[0];
+        throw error;
+    }
 }
 
-
-
-// Upload/Copy an existing file into a StudyQuest domain
+// Copy a file into a domain or one of its subdomains.
 export async function copyFileToDomain(
     userId: number,
     domainId: number,
     sourcePath: string,
-    fileName?: string
+    fileName?: string,
+    subdomainId: number | null = null
 ) {
-
-    // Verify domain ownership
-    const domainResult = await pool.query(
-        `
-        SELECT id, name
-        FROM studyquest.domains
-        WHERE id = $1
-          AND user_id = $2
-        `,
-        [domainId, userId]
+    const domain = await getDomainAndValidateSubdomain(
+        userId,
+        domainId,
+        subdomainId
     );
 
-
-    if (domainResult.rows.length === 0) {
+    if (!domain) {
         return null;
     }
 
-
-    const domainName = domainResult.rows[0].name;
-
-
-    // Use custom filename if provided,
-    // otherwise use the original filename
     const finalFileName = fileName ?? path.basename(sourcePath);
+    const fileType =
+        mime.lookup(finalFileName) || "application/octet-stream";
 
-
-    // Determine the MIME type
-    const fileType = mime.lookup(finalFileName) || "application/octet-stream";
-
-    // Copy the physical file
     const copiedFile = await copyFile(
         userId,
         sourcePath,
-        domainName,
-        fileName
+        domain.name,
+        finalFileName
     );
 
+    try {
+        const result = await pool.query(
+            `
+            INSERT INTO studyquest.files (
+                user_id,
+                domain_id,
+                subdomain_id,
+                name,
+                file_type,
+                storage_path
+            )
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING
+                id,
+                user_id,
+                domain_id,
+                subdomain_id,
+                name,
+                file_type,
+                storage_path,
+                created_at,
+                updated_at
+            `,
+            [
+                userId,
+                domainId,
+                subdomainId,
+                finalFileName,
+                fileType,
+                copiedFile.relativePath
+            ]
+        );
 
-    // Save file metadata
-    const result = await pool.query(
-        `
-        INSERT INTO studyquest.files (
-            user_id,
-            domain_id,
-            name,
-            file_type,
-            storage_path
-        )
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING
-            id,
-            user_id,
-            domain_id,
-            name,
-            file_type,
-            storage_path,
-            created_at,
-            updated_at
-        `,
-        [
+        return result.rows[0];
+    } catch (error) {
+        await deleteFile(
             userId,
-            domainId,
-            finalFileName,
-            fileType,
-            copiedFile.relativePath
-        ]
-    );
+            domain.name,
+            finalFileName
+        ).catch((cleanupError) => {
+            console.error(
+                "Failed to clean up copied file:",
+                cleanupError
+            );
+        });
 
-
-    return result.rows[0];
+        throw error;
+    }
 }
 
-
-// Delete a StudyQuest file
+// Delete a StudyQuest file.
 export async function deleteStudyQuestFile(
     userId: number,
     fileId: number
 ) {
-
-    // Find the file and verify ownership
     const fileResult = await pool.query(
         `
         SELECT
             id,
             name,
-            domain_id
+            domain_id,
+            subdomain_id,
+            storage_path
         FROM studyquest.files
         WHERE id = $1
           AND user_id = $2
@@ -210,16 +282,12 @@ export async function deleteStudyQuestFile(
         [fileId, userId]
     );
 
-
     if (fileResult.rows.length === 0) {
         return null;
     }
 
-
     const file = fileResult.rows[0];
 
-
-    // Get the domain name
     const domainResult = await pool.query(
         `
         SELECT name
@@ -230,24 +298,14 @@ export async function deleteStudyQuestFile(
         [file.domain_id, userId]
     );
 
-
     if (domainResult.rows.length === 0) {
         return null;
     }
 
-
     const domainName = domainResult.rows[0].name;
 
-
-    // Delete the physical file
-    await deleteFile(
-        userId,
-        domainName,
-        file.name
-    );
-
-
-    // Delete file metadata
+    // Remove the metadata first so a filesystem failure does not
+    // leave a record pointing to a file that no longer exists.
     await pool.query(
         `
         DELETE FROM studyquest.files
@@ -257,19 +315,32 @@ export async function deleteStudyQuestFile(
         [fileId, userId]
     );
 
+    try {
+        await deleteFile(
+            userId,
+            domainName,
+            file.name
+        );
+    } catch (error) {
+        console.error(
+            "File metadata was deleted, but physical file cleanup failed:",
+            error
+        );
+
+        throw error;
+    }
 
     return file;
 }
 
-
-// list domains, subdomains and files
+// List a domain's direct files and nested subdomains from PostgreSQL.
 export async function listDomainContents(
     userId: number,
     domainId: number
 ) {
     const domainResult = await pool.query(
         `
-        SELECT id, name
+        SELECT id, user_id, name, created_at, updated_at
         FROM studyquest.domains
         WHERE id = $1
           AND user_id = $2
@@ -281,21 +352,90 @@ export async function listDomainContents(
         return null;
     }
 
-    const domainName = domainResult.rows[0].name;
+    const [subdomainsResult, filesResult] = await Promise.all([
+        pool.query(
+            `
+            SELECT
+                id, user_id, domain_id, parent_id,
+                name, created_at, updated_at
+            FROM studyquest.subdomains
+            WHERE user_id = $1
+              AND domain_id = $2
+            ORDER BY name ASC
+            `,
+            [userId, domainId]
+        ),
+        pool.query(
+            `
+            SELECT
+                id, user_id, domain_id, subdomain_id,
+                name, file_type, storage_path,
+                created_at, updated_at
+            FROM studyquest.files
+            WHERE user_id = $1
+              AND domain_id = $2
+            ORDER BY name ASC
+            `,
+            [userId, domainId]
+        )
+    ]);
 
-    const contents = await listFiles(
-        userId,
-        domainName
-    );
+    const domain = domainResult.rows[0];
+    const subdomains = subdomainsResult.rows;
+    const files = filesResult.rows;
+
+
+
+    const nodes = new Map<number, SubdomainNode>();
+
+    for (const subdomain of subdomains) {
+        nodes.set(subdomain.id, {
+            ...subdomain,
+            files: [],
+            subdomains: []
+        });
+    }
+
+    const rootSubdomains: SubdomainNode[] = [];
+
+    for (const subdomain of subdomains) {
+        const node = nodes.get(subdomain.id)!;
+
+        if (subdomain.parent_id === null) {
+            rootSubdomains.push(node);
+            continue;
+        }
+
+        const parent = nodes.get(subdomain.parent_id);
+
+        if (parent && parent.domain_id === domainId) {
+            parent.subdomains.push(node);
+        }
+    }
+
+    const directFiles = [];
+
+    for (const file of files) {
+        if (file.subdomain_id === null) {
+            directFiles.push(file);
+            continue;
+        }
+
+        const node = nodes.get(file.subdomain_id);
+
+        if (node && node.domain_id === domainId) {
+            node.files.push(file);
+        }
+    }
 
     return {
-        domainId,
-        domainName,
-        ...contents
+        domain,
+        files: directFiles,
+        subdomains: rootSubdomains
     };
 }
 
-// search file by name
+// Search for a user's file by name.
 export async function searchFile(
     userId: number,
     fileName: string

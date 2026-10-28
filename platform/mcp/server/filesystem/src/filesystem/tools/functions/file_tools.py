@@ -1,16 +1,21 @@
 from __future__ import annotations
 
+import os
 import httpx
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from . import domain_tools
 from ..helper import resolve_source, find_studyquest_file
 
 
 BACKEND_URL = "http://localhost:4000"
+INTERNAL_SERVICE_TOKEN = os.getenv("INTERNAL_SERVICE_TOKEN")
 
 
 # Get all files inside a domain
-async def get_domain_files(name: str) -> dict:
+async def get_domain_files(user_id: int, name: str) -> dict:
     """Get all files inside a domain."""
 
     try:
@@ -30,7 +35,11 @@ async def get_domain_files(name: str) -> dict:
 
         async with httpx.AsyncClient() as client:
             response = await client.get(
-                f"{BACKEND_URL}/api/studyquest/files?domain_id={domain_id}"
+                f"{BACKEND_URL}/api/studyquest/files?domain_id={domain_id}",
+                headers={
+                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
+                    "x-user-id": str(user_id),
+                },
             )
 
         response.raise_for_status()
@@ -44,7 +53,7 @@ async def get_domain_files(name: str) -> dict:
 
 
 # Get domain contents
-async def get_domain_contents(name: str) -> dict:
+async def get_domain_contents(user_id: int, name: str) -> dict:
     """Get domain, subdomains, and files."""
 
     try:
@@ -64,7 +73,11 @@ async def get_domain_contents(name: str) -> dict:
 
         async with httpx.AsyncClient() as client:
             response = await client.get(
-                f"{BACKEND_URL}/api/studyquest/files/contents?domain_id={domain_id}"
+                f"{BACKEND_URL}/api/studyquest/files/contents?domain_id={domain_id}",
+                headers={
+                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
+                    "x-user-id": str(user_id),
+                },
             )
 
         response.raise_for_status()
@@ -81,6 +94,7 @@ async def get_domain_contents(name: str) -> dict:
 async def copy_file_to_domain(
     domain_name: str,
     file_name: str,
+    user_id: int,
     new_name: str | None = None
 ) -> dict:
     """Copy a file into a StudyQuest domain."""
@@ -88,7 +102,7 @@ async def copy_file_to_domain(
     try:
         source = await resolve_source(file_name)
 
-        domains = await domain_tools.get_domains()
+        domains = await domain_tools.get_domains(user_id)
 
         domain_id = None
 
@@ -110,10 +124,15 @@ async def copy_file_to_domain(
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{BACKEND_URL}/api/studyquest/files/copy",
+                headers={
+                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
+                    "x-user-id": str(user_id),
+                },
                 json={
                     "domainId": domain_id,
                     "sourcePath": source_path,
-                    "fileName": new_name
+                    "fileName": new_name,
+                    "user_id": user_id
                 }
             )
 
@@ -134,6 +153,7 @@ async def copy_file_to_domain(
 
 # Upload a local file into a domain
 async def upload_file(
+    user_id: int,
     domain_name: str,
     file_name: str,
     new_name: str | None = None
@@ -150,7 +170,7 @@ async def upload_file(
 
         source_path = source["path"]
 
-        domains = await domain_tools.get_domains()
+        domains = await domain_tools.get_domains(user_id)
 
         domain_id = None
 
@@ -183,6 +203,10 @@ async def upload_file(
             async with httpx.AsyncClient() as client:
                 response = await client.post(
                     f"{BACKEND_URL}/api/studyquest/files/upload",
+                    headers={
+                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
+                    "x-user-id": str(user_id),
+                    },
                     files=files,
                     data=data
                 )
@@ -203,7 +227,7 @@ async def upload_file(
 
 
 # Delete a file
-async def delete_file(name: str) -> dict:
+async def delete_file(user_id: int, name: str) -> dict:
     """Delete a file from StudyQuest."""
 
     try:
@@ -218,7 +242,11 @@ async def delete_file(name: str) -> dict:
 
         async with httpx.AsyncClient() as client:
             response = await client.delete(
-                f"{BACKEND_URL}/api/studyquest/files/{file_id}"
+                f"{BACKEND_URL}/api/studyquest/files/{file_id}",
+                headers={
+                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
+                    "x-user-id": str(user_id),
+                },
             )
 
         response.raise_for_status()

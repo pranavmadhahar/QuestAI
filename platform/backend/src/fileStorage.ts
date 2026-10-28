@@ -1,18 +1,58 @@
+
+import { constants as fsConstants } from "node:fs";
 import "dotenv/config";
 import fs from "fs/promises";
 import path from "path";
 
 const STORAGE_ROOT = process.env.STUDYQUEST_STORAGE_ROOT;
 
-if (STORAGE_ROOT === undefined) {
+if (!STORAGE_ROOT) {
     throw new Error("STUDYQUEST_STORAGE_ROOT is not defined");
 }
 
-const STORAGE_ROOT_STRING: string = STORAGE_ROOT;
+const STORAGE_ROOT_STRING = path.resolve(STORAGE_ROOT);
 
 
-// Create the user's root storage directory
+// Validate directory names and file names.
+function validateName(value: string, label: string): void {
+    if (
+        !value ||
+        value === "." ||
+        value === ".." ||
+        value.includes("/") ||
+        value.includes("\\") ||
+        value.includes("\0")
+    ) {
+        throw new Error(`Invalid ${label}`);
+    }
+}
+
+
+// Build a path inside a user's domain directory.
+function getDomainPath(
+    userId: number,
+    domainName: string
+): string {
+    validateName(domainName, "domain name");
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+        throw new Error("Invalid user ID");
+    }
+
+    return path.join(
+        STORAGE_ROOT_STRING,
+        String(userId),
+        "Domains",
+        domainName
+    );
+}
+
+
+// Create the user's root storage directory.
 export async function createUserStorage(userId: number) {
+    if (!Number.isInteger(userId) || userId <= 0) {
+        throw new Error("Invalid user ID");
+    }
 
     const userPath = path.join(
         STORAGE_ROOT_STRING,
@@ -25,14 +65,11 @@ export async function createUserStorage(userId: number) {
 }
 
 
-// Create the Domains directory for a user
+// Create the Domains directory for a user.
 export async function createDomainsStorage(userId: number) {
+    const userPath = await createUserStorage(userId);
 
-    const domainsPath = path.join(
-        STORAGE_ROOT_STRING,
-        String(userId),
-        "Domains"
-    );
+    const domainsPath = path.join(userPath, "Domains");
 
     await fs.mkdir(domainsPath, { recursive: true });
 
@@ -40,18 +77,16 @@ export async function createDomainsStorage(userId: number) {
 }
 
 
-// Create a specific domain directory
+// Create a specific domain directory.
 export async function createDomainStorage(
     userId: number,
     domainName: string
 ) {
+    const domainsPath = await createDomainsStorage(userId);
 
-    const domainPath = path.join(
-        STORAGE_ROOT_STRING,
-        String(userId),
-        "Domains",
-        domainName
-    );
+    validateName(domainName, "domain name");
+
+    const domainPath = path.join(domainsPath, domainName);
 
     await fs.mkdir(domainPath, { recursive: true });
 
@@ -59,25 +94,24 @@ export async function createDomainStorage(
 }
 
 
-// Save a file inside a domain
+// Save a file inside a domain.
 export async function saveFile(
     userId: number,
     domainName: string,
     fileName: string,
     fileData: Buffer
 ) {
+    validateName(fileName, "file name");
 
     const domainPath = await createDomainStorage(
         userId,
         domainName
     );
 
-    const filePath = path.join(
-        domainPath,
-        fileName
-    );
+    const filePath = path.join(domainPath, fileName);
 
-    await fs.writeFile(filePath, fileData);
+    // Avoid overwriting an existing file.
+    await fs.writeFile(filePath, fileData, { flag: "wx" });
 
     const relativePath = path.relative(
         STORAGE_ROOT_STRING,
@@ -91,29 +125,32 @@ export async function saveFile(
 }
 
 
-// Copy an existing file into a StudyQuest domain
+// Copy an existing file into a StudyQuest domain.
 export async function copyFile(
     userId: number,
     sourcePath: string,
     domainName: string,
     fileName?: string
 ) {
+    const finalFileName = fileName ?? path.basename(sourcePath);
+
+    validateName(finalFileName, "file name");
 
     const domainPath = await createDomainStorage(
         userId,
         domainName
     );
 
-    const finalFileName = fileName ?? path.basename(sourcePath);
-
     const destinationPath = path.join(
         domainPath,
         finalFileName
     );
 
+    // Do not overwrite an existing destination file.
     await fs.copyFile(
         sourcePath,
-        destinationPath
+        destinationPath,
+        fsConstants.COPYFILE_EXCL
     );
 
     const relativePath = path.relative(
@@ -128,18 +165,16 @@ export async function copyFile(
 }
 
 
-// Delete a file
+// Delete a file from a domain.
 export async function deleteFile(
     userId: number,
     domainName: string,
     fileName: string
 ) {
+    validateName(fileName, "file name");
 
     const filePath = path.join(
-        STORAGE_ROOT_STRING,
-        String(userId),
-        "Domains",
-        domainName,
+        getDomainPath(userId, domainName),
         fileName
     );
 
@@ -148,18 +183,14 @@ export async function deleteFile(
     return filePath;
 }
 
-// List files and subdomains inside a domain
+
+// List files and directories inside a domain.
+// PostgreSQL remains the source of truth for subdomain relationships.
 export async function listFiles(
     userId: number,
     domainName: string
 ) {
-
-    const domainPath = path.join(
-        STORAGE_ROOT_STRING,
-        String(userId),
-        "Domains",
-        domainName
-    );
+    const domainPath = getDomainPath(userId, domainName);
 
     const entries = await fs.readdir(
         domainPath,
@@ -181,53 +212,50 @@ export async function listFiles(
 }
 
 
-// Rename a domain directory
+// Rename a domain directory.
 export async function renameDomainStorage(
     userId: number,
     oldDomainName: string,
     newDomainName: string
 ) {
+    validateName(newDomainName, "domain name");
 
-    const oldPath = path.join(
-        STORAGE_ROOT_STRING,
-        String(userId),
-        "Domains",
-        oldDomainName
+    const oldPath = getDomainPath(userId, oldDomainName);
+    const newPath = getDomainPath(userId, newDomainName);
+
+    // Do not rename over an existing destination.
+    await fs.stat(oldPath);
+    await fs.mkdir(path.dirname(newPath), { recursive: true });
+
+    // The destination must not already exist.
+    await fs.access(newPath).then(
+        () => {
+            throw new Error("Destination domain already exists");
+        },
+        (error: NodeJS.ErrnoException) => {
+            if (error.code !== "ENOENT") {
+                throw error;
+            }
+        }
     );
 
-    const newPath = path.join(
-        STORAGE_ROOT_STRING,
-        String(userId),
-        "Domains",
-        newDomainName
-    );
-
-    await fs.rename(
-        oldPath,
-        newPath
-    );
+    await fs.rename(oldPath, newPath);
 
     return newPath;
 }
 
 
-// Delete a domain directory and everything inside it
+// Delete a domain directory and everything inside it.
 export async function deleteDomainStorage(
     userId: number,
     domainName: string
 ) {
+    const domainPath = getDomainPath(userId, domainName);
 
-    const domainPath = path.join(
-        STORAGE_ROOT_STRING,
-        String(userId),
-        "Domains",
-        domainName
-    );
-
-    await fs.rm(
-        domainPath,
-        { recursive: true, force: true }
-    );
+    await fs.rm(domainPath, {
+        recursive: true,
+        force: true
+    });
 
     return domainPath;
 }
