@@ -1,64 +1,106 @@
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 from langgraph.types import Command
 
-from workflows.nodes.main_agent import invoke_deep_agent
-from src.models.schemas import ChatRequest
+import json
 
-from models.schemas import (
+from fastapi.responses import StreamingResponse
+
+from src.models.schemas import (
     AIServiceResponse,
     StandardData,
+    ContentData,
+    SourceReference,
     TestQuestion,
     TestQuestionData,
     TestResultsData,
+    ChatRequest,
 )
 
 router = APIRouter()
+
 
 class TestAnswerRequest(BaseModel):
     answer: str
 
 
-@router.post("/chat/{conversation_id}", response_model=AIServiceResponse)
+
+@router.post(
+    "/chat/{conversation_id}",
+    response_model=AIServiceResponse,
+)
 async def chat(
     req: ChatRequest,
     request: Request,
     conversation_id: str,
 ):
+    from workflows.nodes.main_agent import invoke_deep_agent
+
     deep_agent = request.app.state.deep_agent
     test_graph = request.app.state.test_graph
 
+    # Step 1: Ask the Main Agent to handle the user's request.
     response = await invoke_deep_agent(
         deep_agent=deep_agent,
         query=req.query,
         thread_id=conversation_id,
+        user_id=req.user_id,
     )
 
     tool_result = response.get("tool_result")
 
-    # Normal conversational response
+    # Step 2: Handle normal Main Agent responses.
+    # Test execution remains the responsibility of FastAPI.
     if not (
         tool_result
         and tool_result.get("action") == "start_test"
     ):
-        return AIServiceResponse(
-            type="standard",
-            status="completed",
-            conversation_id=conversation_id,
-            data=StandardData(
-                text=response["response"],
-            ),
+        main_response = response["response"]
+
+        sources = [
+            SourceReference.model_validate(source)
+            for source in main_response.get("sources", [])
+        ]
+
+        if main_response["type"] == "content":
+            return AIServiceResponse(
+                type="content",
+                status="completed",
+                conversation_id=conversation_id,
+                data=ContentData(
+                    title=main_response["title"],
+                    format="markdown",
+                    content=main_response["content"],
+                    sources=sources,
+                ),
+            )
+
+        if main_response["type"] == "standard":
+            return AIServiceResponse(
+                type="standard",
+                status="completed",
+                conversation_id=conversation_id,
+                data=StandardData(
+                    text=main_response["text"],
+                    sources=sources,
+                ),
+            )
+
+        raise ValueError(
+            f"Unsupported Main Agent response type: "
+            f"{main_response['type']}"
         )
 
+    # Step 3: Start the Test Graph using its persistent session ID.
     session_id = tool_result["session_id"]
-
 
     result = await test_graph.ainvoke(
         {
             "query": tool_result["query"],
             "messages": [],
+            "user_id": req.user_id,
         },
-
         config={
             "configurable": {
                 "thread_id": session_id,
@@ -66,86 +108,16 @@ async def chat(
         },
     )
 
-    # The graph is waiting for the user's answer
-    interrupts = result.get("__interrupt__", [])
+    # Step 4: Read recovery metadata AFTER the graph returns.
+    recovery_notice = result.get("recovery_notice")
+    context_origin = result.get("context_origin")
 
-    if interrupts:
-        payload = interrupts[0].value
-        question = payload["question"]
+    print("TEST GRAPH STATUS:", result.get("status"))
+    print("TEST GRAPH CONTEXT ORIGIN:", context_origin)
+    print("TEST GRAPH RECOVERY NOTICE:", recovery_notice)
 
-        return AIServiceResponse(
-            type="test",
-            status="awaiting_answer",
-            conversation_id=conversation_id,
-            session_id=session_id,
-            data=TestQuestionData(
-                question_number=payload["question_number"],
-                question_count=(
-                    result.get("question_count")
-                ),
-                question=TestQuestion(
-                    text=question.get(
-                        "text",
-                        question.get("question", ""),
-                    ),
-                    options=question.get("options", []),
-                ),
-            ),
-        )
-
-    # The graph needs more configuration
-    status = result.get("status", "completed")
-
-    if status == "incomplete_configuration":
-        return AIServiceResponse(
-            type="standard",
-            status="incomplete_configuration",
-            conversation_id=conversation_id,
-            session_id=session_id,
-            data=StandardData(
-                text=response["response"],
-                missing_fields=result.get("missing_fields", []),
-            ),
-        )
-
-    # The uploaded material is insufficient
-    if status == "insufficient_context":
-        return AIServiceResponse(
-            type="standard",
-            status="insufficient_context",
-            conversation_id=conversation_id,
-            session_id=session_id,
-            data=StandardData(
-                text=response["response"],
-            ),
-        )
-
-    raise RuntimeError(
-    f"Unhandled Test Graph outcome: {result.get('status')}"
-)
-
-
-@router.post(
-    "/test/{session_id}/answer",
-    response_model=AIServiceResponse,
-)
-async def submit_test_answer(
-    session_id: str,
-    req: TestAnswerRequest,
-    request: Request,
-    conversation_id: str,
-):
-    test_graph = request.app.state.test_graph
-
-    result = await test_graph.ainvoke(
-        Command(resume=req.answer),
-        config={
-            "configurable": {
-                "thread_id": session_id,
-            }
-        },
-    )
-
+    # Step 5: Return the first question if the graph interrupted
+    # to wait for the user's answer.
     interrupts = result.get("__interrupt__", [])
 
     if interrupts:
@@ -167,9 +139,315 @@ async def submit_test_answer(
                     ),
                     options=question.get("options", []),
                 ),
+                recovery_notice=recovery_notice,
+                context_origin=context_origin,
             ),
         )
 
+    # Step 6: Handle configuration or context failures.
+    status = result.get("status", "completed")
+
+    main_response = response["response"]
+
+    if main_response["type"] == "standard":
+        message = main_response["text"]
+    else:
+        message = (
+            f'{main_response["title"]}\n\n'
+            f'{main_response["content"]}'
+        )
+
+    if status == "incomplete_configuration":
+        return AIServiceResponse(
+            type="standard",
+            status="incomplete_configuration",
+            conversation_id=conversation_id,
+            session_id=session_id,
+            data=StandardData(
+                text=message,
+                missing_fields=result.get("missing_fields", []),
+                recovery_notice=recovery_notice,
+                context_origin=context_origin,
+            ),
+        )
+
+    if status == "insufficient_context":
+        return AIServiceResponse(
+            type="standard",
+            status="insufficient_context",
+            conversation_id=conversation_id,
+            session_id=session_id,
+            data=StandardData(
+                text=(
+                    recovery_notice
+                    or (
+                        "I couldn't find enough relevant study "
+                        "material or research to create this test."
+                    )
+                ),
+                recovery_notice=recovery_notice,
+                context_origin=context_origin or "unavailable",
+            ),
+        )
+
+    raise RuntimeError(
+        f"Unhandled Test Graph outcome: {status}"
+    )
+
+
+
+def sse_event(event: str, data: dict) -> str:
+    """Format one Server-Sent Event."""
+    return (
+        f"event: {event}\n"
+        f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+    )
+
+
+@router.post("/chat/{conversation_id}/stream")
+async def chat_stream(
+    req: ChatRequest,
+    request: Request,
+    conversation_id: str,
+):
+    from workflows.nodes.main_agent import stream_deep_agent
+
+    deep_agent = request.app.state.deep_agent
+    test_graph = request.app.state.test_graph
+
+    async def generate():
+        try:
+            yield sse_event(
+                "start",
+                {"conversation_id": conversation_id},
+            )
+            async for item in stream_deep_agent(
+                deep_agent=deep_agent,
+                query=req.query,
+                thread_id=conversation_id,
+                user_id=req.user_id,
+            ):
+                if item["event"] == "delta":
+                    yield sse_event("delta", item["data"])
+                    continue
+
+                if item["event"] != "complete":
+                    continue
+
+                main_response = item["data"]["response"]
+                tool_result = item["data"]["tool_result"]
+
+                # Normal conversational answer or content artifact.
+                if not (
+                    tool_result
+                    and tool_result.get("action") == "start_test"
+                ):
+                    sources = [
+                        SourceReference.model_validate(source)
+                        for source in main_response.get("sources", [])
+                    ]
+
+                    if main_response["type"] == "content":
+                        final_response = AIServiceResponse(
+                            type="content",
+                            status="completed",
+                            conversation_id=conversation_id,
+                            data=ContentData(
+                                title=main_response["title"],
+                                format="markdown",
+                                content=main_response["content"],
+                                sources=sources,
+                            ),
+                        )
+                    elif main_response["type"] == "standard":
+                        final_response = AIServiceResponse(
+                            type="standard",
+                            status="completed",
+                            conversation_id=conversation_id,
+                            data=StandardData(
+                                text=main_response["text"],
+                                sources=sources,
+                            ),
+                        )
+                    else:
+                        raise ValueError(
+                            "Unsupported Main Agent response type."
+                        )
+
+                    yield sse_event(
+                        "complete",
+                        final_response.model_dump(mode="json"),
+                    )
+                    return
+
+                # A test was requested: continue through the existing
+                # Test Graph instead of returning a normal chat response.
+                session_id = tool_result["session_id"]
+
+                result = await test_graph.ainvoke(
+                    {
+                        "query": tool_result["query"],
+                        "messages": [],
+                        "user_id": req.user_id,
+                    },
+                    config={
+                        "configurable": {"thread_id": session_id}
+                    },
+                )
+
+                recovery_notice = result.get("recovery_notice")
+                context_origin = result.get("context_origin")
+                interrupts = result.get("__interrupt__", [])
+
+                if interrupts:
+                    payload = interrupts[0].value
+                    question = payload["question"]
+
+                    final_response = AIServiceResponse(
+                        type="test",
+                        status="awaiting_answer",
+                        conversation_id=conversation_id,
+                        session_id=session_id,
+                        data=TestQuestionData(
+                            question_number=payload["question_number"],
+                            question_count=result.get("question_count"),
+                            question=TestQuestion(
+                                text=question.get(
+                                    "text",
+                                    question.get("question", ""),
+                                ),
+                                options=question.get("options", []),
+                            ),
+                            recovery_notice=recovery_notice,
+                            context_origin=context_origin,
+                        ),
+                    )
+
+                else:
+                    status = result.get("status", "completed")
+
+                    if status == "incomplete_configuration":
+                        message = (
+                            main_response.get("text")
+                            or main_response.get("content")
+                            or "Please provide the missing test configuration."
+                        )
+
+                        final_response = AIServiceResponse(
+                            type="standard",
+                            status="incomplete_configuration",
+                            conversation_id=conversation_id,
+                            session_id=session_id,
+                            data=StandardData(
+                                text=message,
+                                missing_fields=result.get(
+                                    "missing_fields", []
+                                ),
+                                recovery_notice=recovery_notice,
+                                context_origin=context_origin,
+                            ),
+                        )
+
+                    elif status == "insufficient_context":
+                        final_response = AIServiceResponse(
+                            type="standard",
+                            status="insufficient_context",
+                            conversation_id=conversation_id,
+                            session_id=session_id,
+                            data=StandardData(
+                                text=(
+                                    recovery_notice
+                                    or "I couldn't find enough relevant "
+                                    "study material to create this test."
+                                ),
+                                recovery_notice=recovery_notice,
+                                context_origin=(
+                                    context_origin or "unavailable"
+                                ),
+                            ),
+                        )
+
+                    else:
+                        raise RuntimeError(
+                            f"Unhandled Test Graph outcome: {status}"
+                        )
+
+                yield sse_event(
+                    "complete",
+                    final_response.model_dump(mode="json"),
+                )
+                return
+
+        except Exception:
+            yield sse_event(
+                "error",
+                {"message": "The request could not be completed."},
+            )
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post(
+    "/test/{session_id}/answer",
+    response_model=AIServiceResponse,
+)
+async def submit_test_answer(
+    session_id: str,
+    req: TestAnswerRequest,
+    request: Request,
+    conversation_id: str,
+):
+    test_graph = request.app.state.test_graph
+
+    # Resume the existing graph; do not create a new session.
+    result = await test_graph.ainvoke(
+        Command(resume=req.answer),
+        config={
+            "configurable": {
+                "thread_id": session_id,
+            }
+        },
+    )
+
+    # Recovery metadata should persist in the graph's state.
+    recovery_notice = result.get("recovery_notice")
+    context_origin = result.get("context_origin")
+
+    # Return the next question if the test is still in progress.
+    interrupts = result.get("__interrupt__", [])
+
+    if interrupts:
+        payload = interrupts[0].value
+        question = payload["question"]
+
+        return AIServiceResponse(
+            type="test",
+            status="awaiting_answer",
+            conversation_id=conversation_id,
+            session_id=session_id,
+            data=TestQuestionData(
+                question_number=payload["question_number"],
+                question_count=result.get("question_count"),
+                question=TestQuestion(
+                    text=question.get(
+                        "text",
+                        question.get("question", ""),
+                    ),
+                    options=question.get("options", []),
+                ),
+                recovery_notice=recovery_notice,
+                context_origin=context_origin,
+            ),
+        )
+
+    # The test has finished; return its results.
     return AIServiceResponse(
         type="test",
         status="completed",
@@ -182,5 +460,7 @@ async def submit_test_answer(
             summary=result["summary"],
             strengths=result.get("strengths", []),
             areas_to_improve=result.get("areas_to_improve", []),
+            recovery_notice=recovery_notice,
+            context_origin=context_origin,
         ),
     )

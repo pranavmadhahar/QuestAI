@@ -4,17 +4,21 @@ import axios from 'axios';
 
 export async function requestAiService(
     query: string,
-    conversationId: string
-) 
+    conversationId: string,
+    userId: number | null,
+)
 {
     try {
         const response = await axios.post(
             `http://127.0.0.1:8000/ai-service/chat/${conversationId}`,
-            { query }
+            {
+                query,
+                user_id: userId,
+            }
         );
 
     return response.data;
-        
+
     } catch (error: unknown) {
         throw error;
     }
@@ -47,7 +51,8 @@ export async function callAiService(
 
         const data = await requestAiService(
             query,
-            conversation_id
+            conversation_id,
+            req.user?.id ?? null,
         );
 
         return res.json(data);
@@ -61,16 +66,20 @@ export async function callAiService(
 
 export async function requestTestService(
     answer: string,
-    sessionId: string
+    sessionId: string,
+    conversationId: string
 ){
     try {
         const response = await axios.post(
             `http://127.0.0.1:8000/ai-service/test/${sessionId}/answer`,
-            { answer }
+            { answer },
+            {
+                params: { conversation_id: conversationId },
+            }
         );
 
         return response.data
-        
+
     } catch (error: unknown) {
         throw error;
     }
@@ -85,6 +94,7 @@ export async function callTestService(
     try {
         const { answer } = req.body;
         const { session_id } = req.params;
+        const { conversation_id } = req.query;
 
         if (
             typeof answer !== "string" || !answer.trim()
@@ -103,7 +113,18 @@ export async function callTestService(
             });
         }
 
-        const data = await requestTestService(answer, session_id)
+        if (
+            typeof conversation_id !== "string" ||
+            !conversation_id.trim()
+        ) {
+            return res.status(400).json({
+                message: "Valid conversation_id is required",
+            });
+        }
+
+
+
+        const data = await requestTestService(answer, session_id, conversation_id)
 
         return res.json(data);
     } catch (error) {
@@ -111,4 +132,100 @@ export async function callTestService(
             message: "Failed to submit test answer",
         });
     }
+}
+
+
+
+export async function requestAiServiceStream(
+    query: string,
+    conversationId: string,
+    userId: number | null,
+    onDelta: (text: string) => void,
+): Promise<unknown> {
+    const response = await axios.post(
+        `http://127.0.0.1:8000/ai-service/chat/${conversationId}/stream`,
+        {
+            query,
+            user_id: userId,
+        },
+        {
+            responseType: "stream",
+            headers: {
+                Accept: "text/event-stream",
+            },
+        },
+    );
+
+    let buffer = "";
+    let completePayload: unknown;
+    let receivedComplete = false;
+
+    const processEvent = (block: string) => {
+        let eventName = "message";
+        const dataLines: string[] = [];
+
+        for (const line of block.split("\n")) {
+            if (line.startsWith("event:")) {
+                eventName = line.slice(6).trim();
+            } else if (line.startsWith("data:")) {
+                dataLines.push(line.slice(5).trimStart());
+            }
+        }
+
+        if (dataLines.length === 0) return;
+
+        const rawData = dataLines.join("\n");
+        const payload: unknown = JSON.parse(rawData);
+
+        if (
+            typeof payload === "object" &&
+            payload !== null &&
+            !Array.isArray(payload)
+        ) {
+            const data = payload as Record<string, unknown>;
+
+            if (eventName === "delta") {
+                if (typeof data.text === "string") {
+                    onDelta(data.text);
+                }
+            } else if (eventName === "complete") {
+                completePayload = payload;
+                receivedComplete = true;
+            } else if (eventName === "error") {
+                throw new Error(
+                    typeof data.message === "string"
+                        ? data.message
+                        : "AI streaming failed",
+                );
+            }
+        } else if (eventName === "error") {
+            throw new Error("AI streaming failed");
+        }
+    };
+
+    for await (const chunk of response.data as AsyncIterable<Buffer | string>) {
+        buffer +=
+            typeof chunk === "string"
+                ? chunk
+                : chunk.toString("utf8");
+
+        buffer = buffer.replace(/\r\n/g, "\n");
+
+        const blocks = buffer.split("\n\n");
+        buffer = blocks.pop() ?? "";
+
+        for (const block of blocks) {
+            processEvent(block);
+        }
+    }
+
+    if (buffer.trim()) {
+        processEvent(buffer);
+    }
+
+    if (!receivedComplete) {
+        throw new Error("AI stream ended without a complete event");
+    }
+
+    return completePayload;
 }

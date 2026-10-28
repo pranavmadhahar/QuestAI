@@ -13,10 +13,12 @@ import cors from "cors";
 import domainRoutes from "./studyquest/api/domains/domainRoutes.js";
 import fileRoutes from "./studyquest/api/files/fileRoutes.js";
 import noteRoutes from "./studyquest/api/notes/noteRoutes.js";
-import serviceRoutes from "./studyquest/api/services/serviceRoutes.js"
+import serviceRoutes from "./studyquest/api/services/serviceRoutes.js";
 
-import { requestAiService, requestTestService } from "./studyquest/api/services/aiService.js"
-
+import {
+    requestAiServiceStream,
+    requestTestService,
+} from "./studyquest/api/services/aiService.js";
 
 const app = express();
 const httpServer = createServer(app);
@@ -26,23 +28,26 @@ const PORT = Number(process.env.PORT) || 4000;
 
 app.use(express.json());
 app.use(cookieParser());
-app.use(cors({
-    origin: "http://localhost:5173",
-    credentials: true
-}));
+app.use(
+    cors({
+        origin: "http://localhost:5173",
+        credentials: true,
+    }),
+);
 
-// API Endpoints
-app.get("/", (req, res) => res.send("QuestAI backend is running"));
-app.use('/api/auth', authRouter);
-app.use('/api/user', userRouter);
-app.use('/api/oauth', oauthRouter);
+// API endpoints
+app.get("/", (req, res) =>
+    res.send("QuestAI backend is running"),
+);
+app.use("/api/auth", authRouter);
+app.use("/api/user", userRouter);
+app.use("/api/oauth", oauthRouter);
 app.use("/api/studyquest/domains", domainRoutes);
 app.use("/api/studyquest/files", fileRoutes);
 app.use("/api/studyquest/notes", noteRoutes);
 app.use("/api/studyquest/chat", serviceRoutes);
 
-
-// connect db
+// Connect to PostgreSQL
 const connectDB = async () => {
     try {
         await pool.query("SELECT 1");
@@ -53,8 +58,85 @@ const connectDB = async () => {
     }
 };
 
+import jwt from "jsonwebtoken";
+import type { IncomingMessage } from "node:http";
 
-wsServer.on("connection", (ws) => {
+function getWebSocketUserId(req: IncomingMessage): number | null {
+    const cookieHeader = req.headers.cookie;
+
+    // No token means guest mode.
+    if (!cookieHeader) return null;
+
+    const tokenCookie = cookieHeader
+        .split(";")
+        .map((cookie) => cookie.trim())
+        .find((cookie) => cookie.startsWith("token="));
+
+    if (!tokenCookie) return null;
+
+    const token = decodeURIComponent(tokenCookie.slice("token=".length));
+    const secret = process.env.JWT_SECRET;
+
+    if (!secret) throw new Error("JWT_SECRET is not defined");
+
+    const decoded = jwt.verify(token, secret);
+
+    if (
+        typeof decoded !== "object" ||
+        decoded === null ||
+        !("id" in decoded) ||
+        typeof decoded.id !== "number"
+    ) {
+        throw new Error("Invalid authentication token");
+    }
+
+    return decoded.id;
+}
+
+
+async function saveConversation(
+    conversationId: string,
+    userId: number,
+    query: string,
+) {
+    const result = await pool.query(
+        `
+        INSERT INTO studyquest.conversations (
+            id,
+            user_id,
+            title
+        )
+        VALUES ($1::uuid, $2, $3)
+        ON CONFLICT (id) DO UPDATE
+        SET updated_at = NOW()
+        WHERE studyquest.conversations.user_id = EXCLUDED.user_id
+        RETURNING id
+        `,
+        [
+            conversationId,
+            userId,
+            query.trim().slice(0, 80),
+        ],
+    );
+
+    if (result.rowCount !== 1) {
+        throw new Error(
+            "Conversation not found or access denied",
+        );
+    }
+}
+
+
+
+wsServer.on("connection", (ws, req) => {
+    let userId: number | null;
+
+    try {
+        userId = getWebSocketUserId(req);
+    } catch {
+        ws.close(1008, "Invalid authentication");
+        return;
+    }
     console.log("WebSocket client connected");
 
     ws.on("message", async (message) => {
@@ -66,110 +148,212 @@ wsServer.on("connection", (ws) => {
             answer?: string;
         };
 
+        // Parse and validate the incoming WebSocket message
         try {
             data = JSON.parse(message.toString());
+
             if (
                 typeof data !== "object" ||
                 data === null ||
                 Array.isArray(data)
             ) {
-                ws.send(JSON.stringify({
-                    type: "error",
-                    message: "Message must be a JSON object",
-                }));
+                ws.send(
+                    JSON.stringify({
+                        type: "error",
+                        message: "Message must be a JSON object",
+                    }),
+                );
                 return;
             }
         } catch {
             if (ws.readyState !== ws.OPEN) return;
 
-            ws.send(JSON.stringify({
-                type: "error",
-                message: "Invalid JSON message",
-            }));
+            ws.send(
+                JSON.stringify({
+                    type: "error",
+                    message: "Invalid JSON message",
+                }),
+            );
             return;
         }
 
+        // Handle chat requests
         if (data.type === "chat") {
             if (
                 typeof data.query !== "string" ||
                 !data.query.trim() ||
                 typeof data.conversation_id !== "string" ||
-                !data.conversation_id.trim()
+                ! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                    data.conversation_id,
+                )
+
             ) {
-                ws.send(JSON.stringify({
-                    type: "error",
-                    message: "A chat query and conversation_id are required",
-                }));
+                if (ws.readyState !== ws.OPEN) return;
+
+                ws.send(
+                    JSON.stringify({
+                        type: "error",
+                        message: "A chat query and conversation_id are required",
+                    }),
+                );
                 return;
             }
 
+            const query = data.query;
+            const conversationId = data.conversation_id;
+
             try {
-                const result = await requestAiService(
-                    data.query,
-                    data.conversation_id
+
+                if (userId !== null) {
+                    await saveConversation(
+                        conversationId,
+                        userId,
+                        query,
+                    );
+
+                    await saveUserMessage(
+                        conversationId,
+                        userId,
+                        query,
+                    );
+                }
+
+                const result = await requestAiServiceStream(
+                    query,
+                    conversationId,
+                    userId,
+                    (text) => {
+                        if (ws.readyState !== ws.OPEN) return;
+
+                        ws.send(
+                            JSON.stringify({
+                                type: "chat_delta",
+                                conversation_id: conversationId,
+                                data: { text },
+                            }),
+                        );
+                    },
                 );
 
+                if (userId !== null) {
+                    await saveAssistantMessage(
+                        conversationId,
+                        userId,
+                        result,
+                    );
+                }
+
                 if (ws.readyState !== ws.OPEN) return;
 
-                ws.send(JSON.stringify({
-                    type: "chat_response",
-                    conversation_id: data.conversation_id,
-                    data: result,
-                }));
+                ws.send(
+                    JSON.stringify({
+                        type: "chat_response",
+                        conversation_id: conversationId,
+                        data: result,
+                    }),
+                );
             } catch (error) {
-                console.error("AI request failed:", error);
+                console.error("AI streaming request failed:", error);
 
                 if (ws.readyState !== ws.OPEN) return;
 
-                ws.send(JSON.stringify({
-                    type: "error",
-                    message: "Failed to get AI response",
-                }));
+                ws.send(
+                    JSON.stringify({
+                        type: "error",
+                        message: "Failed to get AI response",
+                    }),
+                );
             }
-        } else if (data.type === "test_answer") {
+
+        }
+
+        // Handle test-answer submissions
+        else if (data.type === "test_answer") {
             if (
                 typeof data.answer !== "string" ||
                 !data.answer.trim() ||
                 typeof data.session_id !== "string" ||
-                !data.session_id.trim()
+                !data.session_id.trim() ||
+                typeof data.conversation_id !== "string" ||
+                !data.conversation_id.trim()
             ) {
-                ws.send(JSON.stringify({
-                    type: "error",
-                    message: "An answer and session_id are required",
-                }));
+                ws.send(
+                    JSON.stringify({
+                        type: "error",
+                        message:
+                            "An answer, session_id, and conversation_id are required",
+                    }),
+                );
                 return;
             }
 
             try {
                 const result = await requestTestService(
                     data.answer,
-                    data.session_id
+                    data.session_id,
+                    data.conversation_id,
+                );
+
+                // Verify the AI service returned the expected test session
+                if (
+                    typeof result.session_id !== "string" ||
+                    result.session_id !== data.session_id
+                ) {
+                    console.error("Test session ID mismatch:", {
+                        requested: data.session_id,
+                        returned: result.session_id,
+                    });
+
+                    if (ws.readyState !== ws.OPEN) return;
+
+                    ws.send(
+                        JSON.stringify({
+                            type: "error",
+                            message:
+                                "Test session mismatch. Please try again.",
+                        }),
+                    );
+                    return;
+                }
+
+                if (ws.readyState !== ws.OPEN) return;
+
+                // Forward the validated AI service response
+                ws.send(
+                    JSON.stringify({
+                        type: "test_response",
+                        session_id: result.session_id,
+                        conversation_id: data.conversation_id,
+                        data: result,
+                    }),
+                );
+            } catch (error) {
+                console.error(
+                    "Test answer request failed:",
+                    error,
                 );
 
                 if (ws.readyState !== ws.OPEN) return;
 
-                ws.send(JSON.stringify({
-                    type: "test_response",
-                    session_id: data.session_id,
-                    data: result,
-                }));
-            } catch (error) {
-                console.error("Test answer request failed:", error);
-
-                if (ws.readyState !== ws.OPEN) return;
-
-                ws.send(JSON.stringify({
-                    type: "error",
-                    message: "Failed to submit test answer",
-                }));
+                ws.send(
+                    JSON.stringify({
+                        type: "error",
+                        message: "Failed to submit test answer",
+                    }),
+                );
             }
-        } else {
+        }
+
+        // Handle unsupported message types
+        else {
             if (ws.readyState !== ws.OPEN) return;
 
-            ws.send(JSON.stringify({
-                type: "error",
-                message: "Unsupported message type",
-            }));
+            ws.send(
+                JSON.stringify({
+                    type: "error",
+                    message: "Unsupported message type",
+                }),
+            );
         }
     });
 
@@ -183,15 +367,79 @@ wsServer.on("connection", (ws) => {
 });
 
 
+async function saveUserMessage(
+    conversationId: string,
+    userId: number,
+    content: string,
+) {
+    const result = await pool.query(
+        `
+        INSERT INTO studyquest.conversation_messages (
+            conversation_id,
+            role,
+            content,
+            response
+        )
+        SELECT id, 'user', $3, NULL
+        FROM studyquest.conversations
+        WHERE id = $1::uuid AND user_id = $2
+        RETURNING id
+        `,
+        [conversationId, userId, content],
+    );
+
+    if (result.rowCount !== 1) {
+        throw new Error("Conversation not found or access denied");
+    }
+}
+
+
+async function saveAssistantMessage(
+    conversationId: string,
+    userId: number,
+    response: unknown,
+) {
+    const result = await pool.query(
+        `
+        INSERT INTO studyquest.conversation_messages (
+            conversation_id,
+            role,
+            content,
+            response
+        )
+        SELECT id, 'assistant', NULL, $3::jsonb
+        FROM studyquest.conversations
+        WHERE id = $1::uuid AND user_id = $2
+        RETURNING id
+        `,
+        [
+            conversationId,
+            userId,
+            JSON.stringify(response),
+        ],
+    );
+
+    if (result.rowCount !== 1) {
+        throw new Error("Conversation not found or access denied");
+    }
+
+    await pool.query(
+        `
+        UPDATE studyquest.conversations
+        SET updated_at = NOW()
+        WHERE id = $1::uuid AND user_id = $2
+        `,
+        [conversationId, userId],
+    );
+}
+
+
+
+
+
+// Start the server after verifying the database connection
 connectDB().then(() => {
     httpServer.listen(PORT, () => {
         console.log(`Server running on http://localhost:${PORT}`);
     });
 });
-
-
-
-
-
-    
-    
