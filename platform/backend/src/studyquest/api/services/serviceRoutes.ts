@@ -1,19 +1,37 @@
 import { Router } from "express";
 import userAuth from "../../../auth/middleware/userAuth.js";
-import { callAiService, callTestService } from "./aiService.js";
-
-
+import {
+    callAiService,
+    callTestService,
+} from "./aiService.js";
+import {
+    listConversations,
+    getConversationMessages,
+    deleteConversation,
+} from "./conversationController.js";
 
 const router = Router();
 
-// Call chat service
-router.post(
-    "/:conversation_id",
+router.get("/history", userAuth, listConversations);
+
+router.get(
+    "/history/:conversation_id",
     userAuth,
-    callAiService
+    getConversationMessages,
 );
 
-// Call test service
-router.post("/test/:session_id/answer", userAuth, callTestService);
+router.post("/:conversation_id", userAuth, callAiService);
+
+router.post(
+    "/test/:session_id/answer",
+    userAuth,
+    callTestService,
+);
+
+router.delete(
+    "/:conversation_id",
+    userAuth,
+    deleteConversation,
+);
 
 export default router;
