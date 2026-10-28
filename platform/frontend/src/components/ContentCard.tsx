@@ -1,132 +1,94 @@
-
-import { useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import type { ContentData } from '../types/AIServiceResponse'
 
 type ContentCardProps = {
-  title?: string
-  content: string
-  filename?: string
+  data: ContentData
 }
 
-const ContentCard = ({
-  title = 'Selected Content',
-  content,
-  filename = 'questai-content.txt',
-}: ContentCardProps) => {
-  const [copied, setCopied] = useState(false)
-
+const ContentCard = ({ data }: ContentCardProps) => {
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(content)
-      setCopied(true)
+      await navigator.clipboard.writeText(data.content)
     } catch (error) {
       console.error('Failed to copy content:', error)
     }
   }
 
   const handleDownload = () => {
-    const blob = new Blob([content], {
-      type: 'text/plain;charset=utf-8',
+    const blob = new Blob([data.content], {
+      type: 'text/markdown;charset=utf-8',
     })
 
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
 
     link.href = url
-    link.download = filename
+    link.download = 'questai-content.md'
     link.click()
 
     URL.revokeObjectURL(url)
   }
 
   return (
-    <div className="w-full rounded-xl border border-zinc-700
-      bg-zinc-900 p-4 transition-colors">
-
-      {/* Card header */}
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="min-w-0 truncate text-xs font-semibold
-          uppercase tracking-wider text-zinc-400">
-          {title}
+    <article className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/60">
+      <header className="flex items-center justify-between gap-3 border-b border-zinc-800 px-4 py-3">
+        <h3 className="min-w-0 text-sm font-semibold text-zinc-100">
+          {data.title}
         </h3>
 
-        {/* Actions */}
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 gap-2">
           <button
             type="button"
             onClick={handleCopy}
-            aria-label={copied ? 'Content copied' : 'Copy content'}
-            title={copied ? 'Copied!' : 'Copy content'}
-            className="flex h-8 w-8 items-center justify-center
-              rounded-lg text-zinc-400 transition-colors
-              hover:bg-zinc-800 hover:text-teal-300
-              focus-visible:outline-none focus-visible:ring-2
-              focus-visible:ring-teal-500"
+            className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
           >
-            {copied ? (
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                className="h-4 w-4"
-                aria-hidden="true"
-              >
-                <path d="m5 12 4 4L19 6" />
-              </svg>
-            ) : (
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.7"
-                className="h-4 w-4"
-                aria-hidden="true"
-              >
-                <rect x="8" y="8" width="12" height="12" rx="2" />
-                <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
-              </svg>
-            )}
+            Copy
           </button>
 
           <button
             type="button"
             onClick={handleDownload}
-            aria-label="Download content"
-            title="Download as text file"
-            className="flex h-8 w-8 items-center justify-center
-              rounded-lg text-zinc-400 transition-colors
-              hover:bg-zinc-800 hover:text-teal-300
-              focus-visible:outline-none focus-visible:ring-2
-              focus-visible:ring-teal-500"
+            className="rounded-md border border-zinc-700 px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              className="h-4 w-4"
-              aria-hidden="true"
-            >
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <path d="m7 10 5 5 5-5M12 15V3" />
-            </svg>
+            Download
           </button>
         </div>
+      </header>
+
+      <div className="break-words px-4 py-4 text-sm leading-7 text-zinc-300 [&_h1]:mb-4 [&_h1]:mt-2 [&_h1]:text-xl [&_h1]:font-bold [&_h1]:text-zinc-100 [&_h2]:mb-3 [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:text-zinc-100 [&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:font-semibold [&_h3]:text-zinc-100 [&_p]:mb-3 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:mb-4 [&_ol]:list-decimal [&_ol]:pl-6 [&_li]:mb-1 [&_strong]:font-semibold [&_strong]:text-zinc-100 [&_blockquote]:border-l-2 [&_blockquote]:border-zinc-600 [&_blockquote]:pl-4 [&_blockquote]:text-zinc-400 [&_pre]:my-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-zinc-950 [&_pre]:p-3 [&_code]:rounded [&_code]:bg-zinc-800 [&_code]:px-1">
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{data.content}</ReactMarkdown>
       </div>
 
-      {/* Selected content */}
-      <div className="whitespace-pre-wrap break-words text-sm
-        leading-6 text-zinc-100">
-        {content}
-      </div>
+      {data.sources.length > 0 && (
+        <footer className="border-t border-zinc-800 px-4 py-3">
+          <h4 className="mb-2 text-xs font-medium text-zinc-400">
+            Sources
+          </h4>
 
-      {/* Footer */}
-      <div className="mt-3 border-t border-zinc-700 pt-3">
-        <p className="text-xs text-zinc-500">
-          Copy or download this content
-        </p>
-      </div>
-    </div>
+          <ul className="space-y-2">
+            {data.sources.map((source, index) => (
+              <li key={`${source.url}-${index}`}>
+                <a
+                  href={source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm text-zinc-200 underline decoration-zinc-600 underline-offset-4 hover:text-white"
+                >
+                  {source.title}
+                </a>
+
+                {source.description && (
+                  <p className="mt-1 text-xs text-zinc-500">
+                    {source.description}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </footer>
+      )}
+    </article>
   )
 }
 

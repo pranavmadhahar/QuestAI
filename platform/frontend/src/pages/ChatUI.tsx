@@ -1,19 +1,43 @@
-import { useContext, useState } from 'react'
-import axios from 'axios'
+
+import { useContext, useEffect, useRef, useState } from 'react'
+import { AppContext } from '../context/AppContext'
 import Sidebar from '../components/Sidebar'
 import ChatComposer from '../components/ChatComposer'
-import { AppContext } from '../context/AppContext'
+import StandardMessage from '../components/StandardMessage'
+import ContentCard from '../components/ContentCard'
+import TestComponent from '../components/TestComponent'
 
-type Message = {
-  role: 'user' | 'assistant'
-  content: string
-}
+import axios from 'axios'
+import type { ConversationMessage } from '../types/ConversationMessage'
+
+import type {
+  AIServiceResponse,
+} from '../types/AIServiceResponse'
+
+import type {
+  ChatRequestMessage,
+  ChatResponseMessage,
+  TestAnswerMessage,
+  TestResponseMessage,
+  WebSocketResponseMessage,
+} from '../types/WebSocketMessage'
+
+type ChatMessage =
+  | { id: string; role: 'user'; content: string }
+  | { id: string; role: 'assistant'; response: AIServiceResponse }
+  | { id: string; role: 'assistant'; streamingText: string }
 
 const ChatUI = () => {
   const [collapsed, setCollapsed] = useState(false)
-  const [messages, setMessages] = useState<Message[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
+
+  const socketRef = useRef<WebSocket | null>(null)
+  const conversationIdRef = useRef<string>(crypto.randomUUID())
+  const pendingRequestRef = useRef(false)
+  const activeTestSessionIdRef = useRef<string | null>(null)
+  const activeAssistantMessageIdRef = useRef<string | null>(null)
 
   const context = useContext(AppContext)
 
@@ -21,55 +45,421 @@ const ChatUI = () => {
     throw new Error('ChatUI must be used within AppContextProvider')
   }
 
-  const { backendUrl } = context
+  const { backendUrl, isLoggedIn } = context
 
-  const handleSend = async (query: string) => {
-    setMessages((prev) => [
-      ...prev,
-      { role: 'user', content: query },
-    ])
+  useEffect(() => {
+    const wsUrl = backendUrl.replace(/^http/, 'ws')
+    const socket = new WebSocket(wsUrl)
+    socketRef.current = socket
 
-    setIsLoading(true)
-    setError('')
+    socket.onopen = () => {
+      console.log('Connected to QuestAI WebSocket')
+    }
+
+    socket.onmessage = (event: MessageEvent<string>) => {
+      let message: WebSocketResponseMessage
+
+      try {
+        message = JSON.parse(event.data) as WebSocketResponseMessage
+      } catch {
+        setError('Received an invalid response from the server.')
+        setIsLoading(false)
+        pendingRequestRef.current = false
+        return
+      }
+
+      if (message.type === 'error') {
+        setError(message.message)
+        setIsLoading(false)
+        pendingRequestRef.current = false
+        return
+      }
+
+      if (message.type === 'chat_delta') {
+        const activeId = activeAssistantMessageIdRef.current
+
+        if (
+          !activeId ||
+          message.conversation_id !== conversationIdRef.current
+        ) {
+          return
+        }
+
+        setMessages((previous) =>
+          previous.map((item) =>
+            item.id === activeId &&
+            item.role === 'assistant' &&
+            'streamingText' in item
+              ? {
+                  ...item,
+                  streamingText: item.streamingText + message.data.text,
+                }
+              : item,
+          ),
+        )
+
+        return
+      }
+
+      if (message.type === 'chat_response') {
+        const response: ChatResponseMessage = message
+
+          // Ignore a response belonging to an older conversation.
+        if (response.conversation_id !== conversationIdRef.current) {
+          return
+        }
+        
+        const aiResponse = response.data
+
+        if (
+          aiResponse.type === 'test' &&
+          aiResponse.status === 'awaiting_answer' &&
+          aiResponse.session_id
+        ) {
+          activeTestSessionIdRef.current = aiResponse.session_id
+        }
+
+        const activeId = activeAssistantMessageIdRef.current
+
+        setMessages((previous) => {
+          if (!activeId) {
+            return [
+              ...previous,
+              {
+                id: crypto.randomUUID(),
+                role: 'assistant',
+                response: aiResponse,
+              },
+            ]
+          }
+
+          let found = false
+
+          const updated = previous.map((item) => {
+            if (item.id !== activeId) return item
+
+            found = true
+
+            return {
+              id: activeId,
+              role: 'assistant' as const,
+              response: aiResponse,
+            }
+          })
+
+          return found
+            ? updated
+            : [
+                ...previous,
+                {
+                  id: crypto.randomUUID(),
+                  role: 'assistant' as const,
+                  response: aiResponse,
+                },
+              ]
+        })
+
+        activeAssistantMessageIdRef.current = null
+
+
+
+        setIsLoading(false)
+        pendingRequestRef.current = false
+        return
+
+      }
+
+      if (message.type === 'test_response') {
+        const response: TestResponseMessage = message
+        const aiResponse = response.data
+
+        // Ensure the response belongs to the active test session.
+        if (response.session_id !== activeTestSessionIdRef.current) 
+        {
+          setError('Received a response for an unexpected test session.')
+          setIsLoading(false)
+          pendingRequestRef.current = false
+          return
+        }
+
+        setMessages((previous) => [
+          ...previous,
+          {
+            id: crypto.randomUUID(),
+            role: 'assistant',
+            response: aiResponse,
+          },
+        ])
+
+        if (aiResponse.status === 'completed') {
+          activeTestSessionIdRef.current = null
+        } else {
+          activeTestSessionIdRef.current = response.session_id
+        }
+
+        setIsLoading(false)
+        pendingRequestRef.current = false
+        return
+
+      }
+
+    }
+
+    socket.onerror = () => {
+      setError('WebSocket connection error. Please try again.')
+      setIsLoading(false)
+      pendingRequestRef.current = false
+    }
+
+    socket.onclose = () => {
+      if (socketRef.current === socket) {
+        socketRef.current = null
+      }
+      setIsLoading(false)
+      pendingRequestRef.current = false
+    }
+
+    return () => {
+      socket.close()
+      socketRef.current = null
+    }
+  }, [backendUrl])
+
+
+  const handleSelectConversation = async (conversationId: string) => {
+    if (pendingRequestRef.current) return
+
+    // Guests do not have saved conversations.
+    if (!isLoggedIn) return
 
     try {
-      const response = await axios.post(
-        `${backendUrl}/api/studyquest/chat`,
-        { query },
+      setError('')
+      setIsLoading(true)
+
+      const { data } = await axios.get(
+        `${backendUrl}/api/studyquest/chat/history/${conversationId}`,
         { withCredentials: true },
       )
 
-      const data = response.data
+      const history: ConversationMessage[] = data.messages ?? []
 
-      const answer =
-        data?.result ??
-        data?.answer ??
-        data?.response ??
-        data?.output
+      // Restore the selected conversation as the active one.
+      conversationIdRef.current = conversationId
+      activeTestSessionIdRef.current = null
+      activeAssistantMessageIdRef.current = null
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content:
-            typeof answer === 'string'
-              ? answer
-              : JSON.stringify(data, null, 2),
-        },
-      ])
-    } catch (err) {
-      console.error('Chat request failed:', err)
-      setError('Failed to get a response. Please try again.')
+      setMessages(
+        history.map((message) => {
+          if (message.role === 'user') {
+            return {
+              id: String(message.id),
+              role: 'user' as const,
+              content: message.content ?? '',
+            }
+          }
+
+          if (!message.response) {
+            throw new Error('An assistant message is missing its response.')
+          }
+
+          return {
+            id: String(message.id),
+            role: 'assistant' as const,
+            response: message.response,
+          }
+        }),
+      )
+    } catch (error) {
+      console.error('Failed to load conversation:', error)
+      setError('Unable to load this conversation.')
     } finally {
       setIsLoading(false)
     }
+  }
+
+  
+  
+  const handleDeleteConversation = async (conversationId: string) => {
+    if (pendingRequestRef.current) {
+      setError('Wait for the current response to finish before deleting a chat.')
+      throw new Error('A chat request is still in progress.')
+    }
+
+    await axios.delete(
+      `${backendUrl}/api/studyquest/chat/${conversationId}`,
+      { withCredentials: true },
+    )
+
+    // Reset ChatUI only when the active conversation was deleted.
+    if (conversationIdRef.current === conversationId) {
+      conversationIdRef.current = crypto.randomUUID()
+      activeTestSessionIdRef.current = null
+      activeAssistantMessageIdRef.current = null
+      setMessages([])
+      setError('')
+    }
+  }
+
+  const handleSend = (query: string) => {
+    const socket = socketRef.current
+
+    if (
+      !socket ||
+      socket.readyState !== WebSocket.OPEN ||
+      pendingRequestRef.current
+    ) {
+      setError('Chat is connecting or busy. Please try again shortly.')
+      return
+    }
+
+    const message: ChatRequestMessage = {
+      type: 'chat',
+      query,
+      conversation_id: conversationIdRef.current,
+    }
+
+    const assistantMessageId = crypto.randomUUID()
+
+    activeAssistantMessageIdRef.current = assistantMessageId
+
+    setMessages((previous) => [
+      ...previous,
+      { id: crypto.randomUUID(), role: 'user', content: query },
+      {
+        id: assistantMessageId,
+        role: 'assistant',
+        streamingText: '',
+      },
+    ])
+
+    setError('')
+    setIsLoading(true)
+    pendingRequestRef.current = true
+    socket.send(JSON.stringify(message))
+  }
+
+  const handleNewChat = () => {
+  // Avoid abandoning an in-flight request or test answer.
+    if (pendingRequestRef.current) return
+
+    conversationIdRef.current = crypto.randomUUID()
+    activeTestSessionIdRef.current = null
+    activeAssistantMessageIdRef.current = null
+
+    setMessages([])
+    setError('')
+    setIsLoading(false)
+  }
+
+  const handleTestAnswer = (sessionId: string, answer: string, conversationId: string) => {
+
+    if (
+      !activeTestSessionIdRef.current ||
+      sessionId !== activeTestSessionIdRef.current
+    ) {
+      setError('This test session is no longer active.')
+      return
+    }
+
+    const socket = socketRef.current
+
+    if (
+      !socket ||
+      socket.readyState !== WebSocket.OPEN ||
+      pendingRequestRef.current
+    ) {
+      setError('Chat is connecting or busy. Please try again shortly.')
+      return
+    }
+
+    const message: TestAnswerMessage = {
+      type: 'test_answer',
+      session_id: sessionId,
+      conversation_id: conversationId,
+      answer
+    }
+
+    setError('')
+    setIsLoading(true)
+    pendingRequestRef.current = true
+    socket.send(JSON.stringify(message))
+  }
+
+  const renderResponse = (response: AIServiceResponse) => {
+    if (response.type === 'standard') {
+      if (!('text' in response.data)) {
+        return <p className="text-sm text-red-400">Unexpected standard response format.</p>
+      }
+
+      return <StandardMessage data={response.data} />
+    }
+
+    if (response.type === 'content') {
+      if (!('content' in response.data)) {
+        return <p className="text-sm text-red-400">Unexpected content response format.</p>
+      }
+
+      return <ContentCard data={response.data} />
+    }
+
+    if ('question' in response.data) {
+      return (
+        <>
+          {response.data.question_number === 1 &&
+            response.data.recovery_notice && (
+              <div className="mb-3 rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-300">
+                <p className="mb-1 font-medium text-zinc-100">
+                  About this test
+                </p>
+                <p>{response.data.recovery_notice}</p>
+              </div>
+            )}
+
+          <TestComponent
+            question={response.data}
+            status={
+              response.status === 'evaluating'
+                ? 'evaluating'
+                : 'awaiting_answer'
+            }
+            onSubmitAnswer={(answer) => {
+              if (response.session_id) {
+                handleTestAnswer(
+                  response.session_id,
+                  answer,
+                  response.conversation_id,
+                )
+              } else {
+                setError('Missing test session ID.')
+              }
+            }}
+            isSubmitting={isLoading}
+          />
+        </>
+      )
+    }
+
+    if ('evaluations' in response.data) {
+      return (
+        <TestComponent
+          results={response.data}
+          status="completed"
+          onSubmitAnswer={() => {}}
+        />
+      )
+    }
+
+    return <p className="text-sm text-red-400">Unsupported response format.</p>
   }
 
   return (
     <div className="flex h-dvh overflow-hidden bg-zinc-950">
       <Sidebar
         collapsed={collapsed}
-        onToggle={() => setCollapsed((prev) => !prev)}
+        onToggle={() => setCollapsed((previous) => !previous)}
+        onNewChat={handleNewChat}
+        onSelectConversation={handleSelectConversation}
+        onDeleteConversation={handleDeleteConversation}
       />
 
       <main
@@ -78,28 +468,43 @@ const ChatUI = () => {
         }`}
       >
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          {messages.map((message, index) => (
+          {messages.map((message) => (
             <div
-              key={index}
-              className={`mx-auto max-w-3xl whitespace-pre-wrap text-sm ${
-                message.role === 'user'
-                  ? 'text-right text-zinc-100'
-                  : 'text-left text-zinc-300'
+              key={message.id}
+              className={`mx-auto max-w-3xl ${
+                message.role === 'user' ? 'text-right' : 'text-left'
               }`}
             >
               <span className="mb-1 block text-xs text-zinc-500">
                 {message.role === 'user' ? 'You' : 'Assistant'}
               </span>
 
-              {message.content}
+              {message.role === 'user' ? (
+                <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
+                  {message.content}
+                </p>
+              ) : 'response' in message ? (
+                renderResponse(message.response)
+              ) : (
+                <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
+                  {message.streamingText || (
+                    <span className="text-zinc-500">Thinking...</span>
+                  )}
+                </p>
+              )}
             </div>
-          ))}
+        ))}
 
-          {isLoading && (
-            <p className="mx-auto max-w-3xl text-sm text-zinc-500">
-              Thinking...
-            </p>
-          )}
+          {isLoading &&
+            !messages.some(
+              (message) =>
+                message.role === 'assistant' &&
+                'streamingText' in message,
+            ) && (
+              <p className="mx-auto max-w-3xl text-sm text-zinc-500">
+                Thinking...
+              </p>
+            )}
 
           {error && (
             <p className="mx-auto max-w-3xl text-sm text-red-400">
@@ -110,10 +515,7 @@ const ChatUI = () => {
 
         <div className="shrink-0 p-4">
           <div className="mx-auto w-full max-w-3xl">
-            <ChatComposer
-              onSend={handleSend}
-              disabled={isLoading}
-            />
+            <ChatComposer onSend={handleSend} disabled={isLoading} />
           </div>
         </div>
       </main>
