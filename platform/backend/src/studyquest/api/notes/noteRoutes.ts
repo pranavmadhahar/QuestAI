@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import userAuth from "../../../auth/middleware/userAuth.js";
+import userAuth, { userOrServiceAuth } from "../../../auth/middleware/userAuth.js";
 
 import {
     createNoteController,
@@ -16,7 +16,7 @@ const router = Router();
 // Create note
 router.post(
     "/",
-    userAuth,
+    userOrServiceAuth,
     createNoteController
 );
 
@@ -24,7 +24,7 @@ router.post(
 // Get all notes
 router.get(
     "/",
-    userAuth,
+    userOrServiceAuth,
     getNotesController
 );
 
@@ -32,7 +32,7 @@ router.get(
 // Get one note
 router.get(
     "/:noteId",
-    userAuth,
+    userOrServiceAuth,
     getNoteController
 );
 
@@ -40,7 +40,7 @@ router.get(
 // Update note
 router.patch(
     "/:noteId",
-    userAuth,
+    userOrServiceAuth,
     updateNoteController
 );
 
@@ -48,7 +48,7 @@ router.patch(
 // Delete note
 router.delete(
     "/:noteId",
-    userAuth,
+    userOrServiceAuth,
     deleteNoteController
 );
 
