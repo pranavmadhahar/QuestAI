@@ -1,11 +1,12 @@
-
 from core.retrieval import retrieve_context
 from workflows.state import StudyState
 
 
 def retrieve_study_context(state: StudyState):
-
-    retrieved = retrieve_context(state["query"])
+    retrieved = retrieve_context(
+        state["query"],
+        allowed_file_ids=state.get("allowed_file_ids", []),
+    )
 
     if not retrieved["context"]:
         return {

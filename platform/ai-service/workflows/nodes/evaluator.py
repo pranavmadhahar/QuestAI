@@ -1,25 +1,36 @@
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from langchain_openai import ChatOpenAI
 
 from workflows.state import TestState
 
 
+class EvaluationItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str
+    user_answer: str
+    correct_answer: str
+    correct: bool
+    feedback: str
+
+
 class AnswerEvaluation(BaseModel):
-    evaluations: list[dict]
+    model_config = ConfigDict(extra="forbid")
+
+    evaluations: list[EvaluationItem]
     score: int
 
 
 llm = ChatOpenAI(
     model="gpt-4o-mini",
-    temperature=0
+    temperature=0,
 )
 
 evaluator_llm = llm.with_structured_output(AnswerEvaluation)
 
 
 def evaluate_answers(state: TestState):
-
     response = evaluator_llm.invoke(
         f"""
 You are evaluating a student's completed test.
@@ -56,6 +67,9 @@ Return the evaluations and total score.
     )
 
     return {
-        "evaluations": response.evaluations,
-        "score": response.score
+        "evaluations": [
+            evaluation.model_dump()
+            for evaluation in response.evaluations
+        ],
+        "score": response.score,
     }

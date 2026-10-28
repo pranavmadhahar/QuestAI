@@ -14,6 +14,9 @@ class StudyState(TypedDict):
         Literal["context_found", "insufficient_context", "answered"]
     ]
 
+    user_id: NotRequired[int | None]
+    allowed_file_ids: NotRequired[list[int]]
+
 
 class TestState(TypedDict):
     query: str
@@ -32,6 +35,16 @@ class TestState(TypedDict):
     summary: NotRequired[str]
     strengths: NotRequired[list[str]]
     areas_to_improve: NotRequired[list[str]]
+
+    user_id: NotRequired[int | None]
+    allowed_file_ids: NotRequired[list[int]]
+    sources: NotRequired[list]
+
+    context_origin: NotRequired[
+        Literal["uploaded_material", "web_research", "unavailable"]
+    ]
+    recovery_notice: NotRequired[str | None]
+
     
 
 class MCPState(TypedDict):

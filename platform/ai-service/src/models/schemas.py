@@ -7,7 +7,14 @@ from pydantic import BaseModel, Field
 # Incoming request
 class ChatRequest(BaseModel):
     query: str
+    user_id: int | None = None
 
+
+ContextOrigin = Literal[
+    "uploaded_material",
+    "web_research",
+    "unavailable",
+]
 
 # Frontend renderer
 ResponseType = Literal[
@@ -39,9 +46,12 @@ class SourceReference(BaseModel):
         "other",
     ] = "web"
 
+class RecoveryMetadata(BaseModel):
+    recovery_notice: str | None = None
+    context_origin: ContextOrigin | None = None
 
 # Standard conversational response
-class StandardData(BaseModel):
+class StandardData(RecoveryMetadata):
     text: str
     missing_fields: list[str] = Field(default_factory=list)
     sources: list[SourceReference] = Field(default_factory=list)
@@ -60,8 +70,7 @@ class TestQuestion(BaseModel):
     text: str
     options: list[str] = Field(default_factory=list)
 
-
-class TestQuestionData(BaseModel):
+class TestQuestionData(RecoveryMetadata):
     question_number: int
     question_count: int | None = None
     question: TestQuestion
@@ -98,3 +107,15 @@ class AIServiceResponse(BaseModel):
         | TestResultsData
     )
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+
+
+
+
+
+
+
+
+
+
