@@ -93,7 +93,7 @@ export async function uploadFileController(
         }
 
         // Publish only after the file and its database metadata exist.
-        await publishRagJob(file.id, file.storage_path);
+        await publishRagJob(file.id, file.storage_path, userId);
 
         return res.status(201).json({
             message: "File uploaded successfully",
@@ -186,7 +186,7 @@ export async function copyFileController(
         }
 
         // Publish copied files to the RAG pipeline as well.
-        await publishRagJob(file.id, file.storage_path);
+        await publishRagJob(file.id, file.storage_path, userId);
 
         return res.status(201).json({
             message: "File copied successfully",

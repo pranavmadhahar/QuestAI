@@ -1,5 +1,5 @@
 import { Router } from "express";
-import userAuth from "../../../auth/middleware/userAuth.js";
+import { userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
 import {
     callAiService,
     callTestService,
@@ -12,25 +12,25 @@ import {
 
 const router = Router();
 
-router.get("/history", userAuth, listConversations);
+router.get("/history", userOrGuestAuth, listConversations);
 
 router.get(
     "/history/:conversation_id",
-    userAuth,
+    userOrGuestAuth,
     getConversationMessages,
 );
 
-router.post("/:conversation_id", userAuth, callAiService);
+router.post("/:conversation_id", userOrGuestAuth, callAiService);
 
 router.post(
     "/test/:session_id/answer",
-    userAuth,
+    userOrGuestAuth,
     callTestService,
 );
 
 router.delete(
     "/:conversation_id",
-    userAuth,
+    userOrGuestAuth,
     deleteConversation,
 );
 

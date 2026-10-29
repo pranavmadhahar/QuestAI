@@ -1,6 +1,16 @@
 import express from 'express';
-import { isAuthenticated, login, logout, register, resetPassword, sendResetOtp, sendVerifyOtp, verifyEmail } from '../controllers/authController.js';
-import userAuth from '../middleware/userAuth.js';
+import {
+    isAuthenticated,
+    login, logout,
+    register,
+    resetPassword,
+    sendResetOtp,
+    sendVerifyOtp,
+    verifyEmail
+} from '../controllers/authController.js';
+import userAuth, { userOrGuestAuth } from '../middleware/userAuth.js';
+import { createGuestSession,  endGuestSession, } from "../controllers/guestController.js";
+
 
 
 const authRouter = express.Router();
@@ -23,6 +33,14 @@ authRouter.get('/is-auth', userAuth, isAuthenticated);
 authRouter.post('/send-reset-otp', sendResetOtp);
 
 authRouter.post('/reset-password', resetPassword);
+
+authRouter.post('/guest-session', createGuestSession);
+
+authRouter.delete(
+    "/guest-session",
+    userOrGuestAuth,
+    endGuestSession,
+);
 
 
 export default authRouter;

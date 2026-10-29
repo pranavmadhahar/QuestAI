@@ -51,7 +51,13 @@ function UploadFilesModal({
   onClose,
   onUploaded,
 }: UploadFilesModalProps) {
-  const { backendUrl, isLoggedIn } = useContext(AppContext)
+  const context = useContext(AppContext);
+
+  if (!context) {
+    throw new Error("UploadFilesModal must be used within AppContextProvider");
+  }
+
+  const { backendUrl, isLoggedIn, isGuest, trackFileUpload } = context;
 
   const [domains, setDomains] = useState<DomainNode[]>([])
   const [domainId, setDomainId] = useState('')
@@ -86,7 +92,7 @@ function UploadFilesModal({
       }
     }
 
-    if (isLoggedIn) {
+    if (isLoggedIn || isGuest) {
       void fetchDomains()
     } else {
       setLoadingDomains(false)
@@ -95,7 +101,7 @@ function UploadFilesModal({
     return () => {
       active = false
     }
-  }, [backendUrl, isLoggedIn])
+  }, [backendUrl, isLoggedIn, isGuest])
 
   const selectedDomain = domains.find(
     (domain) => domain.id === domainId,
@@ -128,15 +134,22 @@ function UploadFilesModal({
     setUploading(true)
 
     try {
-      await axios.post(
-        `${backendUrl}/api/studyquest/files/`,
-        formData,
-        { withCredentials: true },
-      )
+          const { data } = await axios.post<{
+              file: {
+                  id: number;
+                  name: string;
+              };
+          }>(
+              `${backendUrl}/api/studyquest/files/`,
+              formData,
+              { withCredentials: true },
+          );
 
-      toast.success('File uploaded successfully.')
-      onUploaded()
-      onClose()
+          trackFileUpload(data.file.id, data.file.name);
+
+          onUploaded();
+          onClose();
+
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {
         toast.error(
@@ -189,7 +202,7 @@ function UploadFilesModal({
           </button>
         </div>
 
-        {!isLoggedIn ? (
+        {!isLoggedIn && !isGuest ? (
           <p className="rounded-lg bg-zinc-800 p-4 text-sm text-zinc-300">
             Please log in before uploading files.
           </p>

@@ -2,7 +2,7 @@
 import { Router } from "express";
 import multer from "multer";
 
-import userAuth from "../../../auth/middleware/userAuth.js";
+import { userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
 import {
     getDomainFilesController,
     uploadFileController,
@@ -21,14 +21,14 @@ const upload = multer({
 // Get files inside a domain.
 router.get(
     "/",
-    userAuth,
+    userOrGuestAuth,
     getDomainFilesController
 );
 
 // Get a domain's files and nested subdomains.
 router.get(
     "/contents",
-    userAuth,
+    userOrGuestAuth,
     listDomainContentsController
 );
 
@@ -36,7 +36,7 @@ router.get(
 // Multipart fields: domainId, optional subdomainId, and file.
 router.post(
     "/",
-    userAuth,
+    userOrGuestAuth,
     upload.single("file"),
     uploadFileController
 );
@@ -45,21 +45,21 @@ router.post(
 // Body: domainId, sourcePath, optional fileName and subdomainId.
 router.post(
     "/copy",
-    userAuth,
+    userOrGuestAuth,
     copyFileController
 );
 
 // Delete a file.
 router.delete(
     "/:fileId",
-    userAuth,
+    userOrGuestAuth,
     deleteFileController
 );
 
 // Search files by name.
 router.get(
     "/search",
-    userAuth,
+    userOrGuestAuth,
     searchFileController
 );
 

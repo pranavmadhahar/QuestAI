@@ -40,6 +40,7 @@ export type WebSocketResponseMessage =
   | TestResponseMessage
   | ErrorMessage
   | ChatDeltaMessage
+  | RagProgressMessage
 
 
 export type ChatDeltaMessage = {
@@ -47,5 +48,15 @@ export type ChatDeltaMessage = {
   conversation_id: string
   data: {
     text: string
+  }
+}
+
+export interface RagProgressMessage {
+  type: 'rag_progress'
+  data: {
+    file_id: number
+    stage: string
+    status: 'started' | 'completed' | 'failed'
+    message: string
   }
 }

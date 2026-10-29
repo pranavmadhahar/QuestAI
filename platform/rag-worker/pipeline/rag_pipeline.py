@@ -6,20 +6,37 @@ from pipeline.embedder import embed_chunks
 from pipeline.storage import store_chunks
 
 
-def run_rag_pipeline(file_path: str, file_id: int):
+def run_rag_pipeline(
+    file_path: str,
+    file_id: int,
+    report_progress=None,
+):
+    def report(stage, status, message):
+        if report_progress:
+            report_progress(stage, status, message)
 
+    report("loading", "started", "Reading the uploaded file")
     documents = load_file(file_path)
+    report("loading", "completed", "File loaded")
 
+    report("cleaning", "started", "Cleaning extracted content")
     documents = clean_documents(documents)
+    report("cleaning", "completed", "Content cleaned")
 
+    report("chunking", "started", "Splitting content into chunks")
     chunks = build_chunks(documents)
-
-    embeddings = embed_chunks(chunks)
-
-    store_chunks(
-        chunks,
-        embeddings,
-        file_id,
+    report(
+        "chunking",
+        "completed",
+        f"Created {len(chunks)} chunks",
     )
+
+    report("embedding", "started", "Generating embeddings")
+    embeddings = embed_chunks(chunks)
+    report("embedding", "completed", "Embeddings generated")
+
+    report("storing", "started", "Saving chunks to the database")
+    store_chunks(chunks, embeddings, file_id)
+    report("storing", "completed", "Chunks saved successfully")
 
     return len(chunks)

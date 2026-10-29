@@ -65,6 +65,26 @@ export async function createUserStorage(userId: number) {
 }
 
 
+// Delete a user's entire storage directory.
+export async function deleteUserStorage(userId: number) {
+    if (!Number.isInteger(userId) || userId <= 0) {
+        throw new Error("Invalid user ID");
+    }
+
+    const userPath = path.join(
+        STORAGE_ROOT_STRING,
+        String(userId),
+    );
+
+    await fs.rm(userPath, {
+        recursive: true,
+        force: true,
+    });
+
+    return userPath;
+}
+
+
 // Create the Domains directory for a user.
 export async function createDomainsStorage(userId: number) {
     const userPath = await createUserStorage(userId);

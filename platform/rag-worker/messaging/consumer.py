@@ -7,6 +7,7 @@ import pika
 
 from messaging.rabbitmq import create_rabbitmq_channel
 from pipeline.rag_pipeline import run_rag_pipeline
+from messaging.progress_publisher import create_progress_reporter
 
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,38 @@ def get_retry_count(headers):
             return death.get("count", 0)
 
     return 0
+
+
+def run_job_with_progress(file_path, file_id, user_id):
+    connection = None
+    channel = None
+    report = lambda stage, status, message: None
+
+    try:
+        try:
+            connection, channel, report = create_progress_reporter(
+                file_id,
+                user_id,
+            )
+        except Exception:
+            logger.exception(
+                "Progress reporting unavailable; continuing ingestion"
+            )
+
+        result = run_rag_pipeline(file_path, file_id, report)
+        report("pipeline", "completed", "Processing complete")
+        return result
+
+    except Exception:
+        report("pipeline", "failed", "Processing failed. Please try again.")
+        raise
+
+    finally:
+        if channel is not None and channel.is_open:
+            channel.close()
+
+        if connection is not None and connection.is_open:
+            connection.close()
 
 
 def consume_rag_jobs():
@@ -148,8 +181,17 @@ def consume_rag_jobs():
                 message = json.loads(body)
                 file_id = message["file_id"]
                 file_path = message["file_path"]
+                user_id = message["user_id"]
 
-            except (json.JSONDecodeError, KeyError, TypeError):
+                if (
+                    not isinstance(file_id, int)
+                    or isinstance(file_id, bool)
+                    or not isinstance(user_id, int)
+                    or isinstance(user_id, bool)
+                ):
+                    raise ValueError("Invalid file_id or user_id")
+
+            except (json.JSONDecodeError, KeyError, TypeError, ValueError,):
                 logger.exception("Invalid RAG job message")
 
                 # Invalid jobs cannot be processed successfully.
@@ -175,9 +217,10 @@ def consume_rag_jobs():
             )
 
             future = executor.submit(
-                run_rag_pipeline,
+                run_job_with_progress,
                 file_path,
                 file_id,
+                user_id,
             )
 
             def on_pipeline_done(completed_future):

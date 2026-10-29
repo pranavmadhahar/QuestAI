@@ -4,6 +4,8 @@ import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 
 import express from "express";
+
+import { startRagProgressConsumer } from "./messaging/rag-progress-consumer.js";
 import pool from "./config/database.js";
 import authRouter from "./auth/routes/authRoutes.js";
 import userRouter from "./auth/routes/userRoutes.js";
@@ -14,6 +16,7 @@ import domainRoutes from "./studyquest/api/domains/domainRoutes.js";
 import fileRoutes from "./studyquest/api/files/fileRoutes.js";
 import noteRoutes from "./studyquest/api/notes/noteRoutes.js";
 import serviceRoutes from "./studyquest/api/services/serviceRoutes.js";
+import { deleteUserStorage } from "./fileStorage.js";
 
 import {
     requestAiServiceStream,
@@ -23,6 +26,8 @@ import {
 const app = express();
 const httpServer = createServer(app);
 const wsServer = new WebSocketServer({ server: httpServer });
+
+const userConnections = new Map<number, Set<import("ws").WebSocket>>();
 
 const PORT = Number(process.env.PORT) || 4000;
 
@@ -61,37 +66,89 @@ const connectDB = async () => {
 import jwt from "jsonwebtoken";
 import type { IncomingMessage } from "node:http";
 
-function getWebSocketUserId(req: IncomingMessage): number | null {
+
+async function getWebSocketUserId(
+    req: IncomingMessage,
+): Promise<number | null> {
+    const secret = process.env.JWT_SECRET;
+
+    if (!secret) {
+        throw new Error("JWT_SECRET is not defined");
+    }
+
+    // Registered users continue to authenticate through their cookie.
     const cookieHeader = req.headers.cookie;
-
-    // No token means guest mode.
-    if (!cookieHeader) return null;
-
     const tokenCookie = cookieHeader
-        .split(";")
+        ?.split(";")
         .map((cookie) => cookie.trim())
         .find((cookie) => cookie.startsWith("token="));
 
-    if (!tokenCookie) return null;
+    if (tokenCookie) {
+        const token = decodeURIComponent(
+            tokenCookie.slice("token=".length),
+        );
 
-    const token = decodeURIComponent(tokenCookie.slice("token=".length));
-    const secret = process.env.JWT_SECRET;
+        const decoded = jwt.verify(token, secret);
 
-    if (!secret) throw new Error("JWT_SECRET is not defined");
+        if (
+            typeof decoded !== "object" ||
+            decoded === null ||
+            !("id" in decoded) ||
+            typeof decoded.id !== "number"
+        ) {
+            throw new Error("Invalid authentication token");
+        }
 
-    const decoded = jwt.verify(token, secret);
+        return decoded.id;
+    }
+
+    // Guest tokens arrive as a WebSocket subprotocol.
+    const offeredProtocols = req.headers["sec-websocket-protocol"]
+        ?.split(",")
+        .map((protocol) => protocol.trim());
+
+    const guestProtocol = offeredProtocols?.find(
+        (protocol) => protocol.startsWith("guest."),
+    );
+
+    // Preserve existing anonymous WebSocket behavior.
+    if (!guestProtocol) return null;
+
+    const guestToken = guestProtocol.slice("guest.".length);
+    const decoded = jwt.verify(guestToken, secret);
 
     if (
         typeof decoded !== "object" ||
         decoded === null ||
         !("id" in decoded) ||
-        typeof decoded.id !== "number"
+        typeof decoded.id !== "number" ||
+        !Number.isSafeInteger(decoded.id) ||
+        !("guest" in decoded) ||
+        decoded.guest !== true
     ) {
-        throw new Error("Invalid authentication token");
+        throw new Error("Invalid guest authentication token");
+    }
+
+    // A valid JWT alone is insufficient: the guest session must
+    // still exist and must not have expired.
+    const result = await pool.query(
+        `
+        SELECT id
+        FROM common.users
+        WHERE id = $1
+          AND is_guest = TRUE
+          AND guest_expires_at > NOW()
+        `,
+        [decoded.id],
+    );
+
+    if (result.rowCount !== 1) {
+        throw new Error("Guest session is invalid or expired");
     }
 
     return decoded.id;
 }
+
 
 
 async function saveConversation(
@@ -128,15 +185,27 @@ async function saveConversation(
 
 
 
-wsServer.on("connection", (ws, req) => {
+wsServer.on("connection", async (ws, req) => {
     let userId: number | null;
 
     try {
-        userId = getWebSocketUserId(req);
+        userId = await getWebSocketUserId(req);
     } catch {
         ws.close(1008, "Invalid authentication");
         return;
     }
+
+    if (userId !== null) {
+        let connections = userConnections.get(userId);
+
+        if (!connections) {
+            connections = new Set();
+            userConnections.set(userId, connections);
+        }
+
+        connections.add(ws);
+    }
+
     console.log("WebSocket client connected");
 
     ws.on("message", async (message) => {
@@ -358,6 +427,17 @@ wsServer.on("connection", (ws, req) => {
     });
 
     ws.on("close", () => {
+        if (userId === null) return;
+
+        const connections = userConnections.get(userId);
+        if (!connections) return;
+
+        connections.delete(ws);
+
+        if (connections.size === 0) {
+            userConnections.delete(userId);
+        }
+
         console.log("WebSocket connection closed");
     });
 
@@ -434,12 +514,93 @@ async function saveAssistantMessage(
 }
 
 
+let guestCleanupRunning = false;
+
+async function cleanupExpiredGuestSessions() {
+    if (guestCleanupRunning) return;
+
+    guestCleanupRunning = true;
+
+    try {
+        const result = await pool.query<{ id: number }>(
+            `
+            SELECT id
+            FROM common.users
+            WHERE is_guest = TRUE
+              AND guest_expires_at <= NOW()
+            ORDER BY guest_expires_at ASC
+            `,
+        );
+
+        for (const guest of result.rows) {
+            try {
+                // Delete uploaded files before deleting the user.
+                await deleteUserStorage(guest.id);
+
+                // Foreign-key cascades remove associated database data.
+                const deleted = await pool.query(
+                    `
+                    DELETE FROM common.users
+                    WHERE id = $1
+                      AND is_guest = TRUE
+                      AND guest_expires_at <= NOW()
+                    `,
+                    [guest.id],
+                );
+
+                if (deleted.rowCount === 1) {
+                    console.log(
+                        `Cleaned up expired guest session: ${guest.id}`,
+                    );
+                }
+            } catch (error) {
+                // Keep the user record so a later run can retry.
+                console.error(
+                    `Guest cleanup failed for user ${guest.id}:`,
+                    error,
+                );
+            }
+        }
+    } catch (error) {
+        console.error("Expired guest session cleanup failed:", error);
+    } finally {
+        guestCleanupRunning = false;
+    }
+}
 
 
+connectDB().then(async () => {
+    await cleanupExpiredGuestSessions();
 
-// Start the server after verifying the database connection
-connectDB().then(() => {
+    setInterval(() => {
+        void cleanupExpiredGuestSessions();
+    }, 15 * 60 * 1000);
+
+    await startRagProgressConsumer((event) => {
+        const connections = userConnections.get(event.user_id);
+        if (!connections) return;
+
+        const payload = JSON.stringify({
+            type: "rag_progress",
+            data: {
+                file_id: event.file_id,
+                stage: event.stage,
+                status: event.status,
+                message: event.message,
+            },
+        });
+
+        for (const client of connections) {
+            if (client.readyState === client.OPEN) {
+                client.send(payload);
+            }
+        }
+    });
+
     httpServer.listen(PORT, () => {
         console.log(`Server running on http://localhost:${PORT}`);
     });
+}).catch((error) => {
+    console.error("Backend startup failed:", error);
+    process.exit(1);
 });

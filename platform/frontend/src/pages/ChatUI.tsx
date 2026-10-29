@@ -32,6 +32,8 @@ const ChatUI = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
+  const [refreshStudyDataKey, setRefreshStudyDataKey] = useState(0)
+  const [refreshChatHistoryKey, setRefreshChatHistoryKey] = useState(0)
 
   const socketRef = useRef<WebSocket | null>(null)
   const conversationIdRef = useRef<string>(crypto.randomUUID())
@@ -45,11 +47,19 @@ const ChatUI = () => {
     throw new Error('ChatUI must be used within AppContextProvider')
   }
 
-  const { backendUrl, isLoggedIn } = context
+  const { backendUrl, isLoggedIn, isGuest, handleRagProgress } = context
 
   useEffect(() => {
     const wsUrl = backendUrl.replace(/^http/, 'ws')
-    const socket = new WebSocket(wsUrl)
+    const guestToken = isGuest
+      ? sessionStorage.getItem('studyquest_guest_token')
+      : null
+
+    const protocols = guestToken
+      ? ['questai', `guest.${guestToken}`]
+      : ['questai']
+
+    const socket = new WebSocket(wsUrl, protocols)
     socketRef.current = socket
 
     socket.onopen = () => {
@@ -69,10 +79,15 @@ const ChatUI = () => {
       }
 
       if (message.type === 'error') {
-        setError(message.message)
-        setIsLoading(false)
-        pendingRequestRef.current = false
-        return
+          setError(message.message)
+          setIsLoading(false)
+          pendingRequestRef.current = false
+          return
+      }
+
+      if (message.type === 'rag_progress') {
+          handleRagProgress(message.data);
+          return;
       }
 
       if (message.type === 'chat_delta') {
@@ -108,6 +123,9 @@ const ChatUI = () => {
         if (response.conversation_id !== conversationIdRef.current) {
           return
         }
+
+        setRefreshStudyDataKey((previous) => previous + 1)
+        setRefreshChatHistoryKey((previous) => previous + 1)
         
         const aiResponse = response.data
 
@@ -223,14 +241,14 @@ const ChatUI = () => {
       socket.close()
       socketRef.current = null
     }
-  }, [backendUrl])
+  }, [backendUrl, isGuest])
 
 
   const handleSelectConversation = async (conversationId: string) => {
     if (pendingRequestRef.current) return
 
     // Guests do not have saved conversations.
-    if (!isLoggedIn) return
+    if (!isLoggedIn && !isGuest) return
 
     try {
       setError('')
@@ -460,6 +478,8 @@ const ChatUI = () => {
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
         onDeleteConversation={handleDeleteConversation}
+        refreshStudyDataKey={refreshStudyDataKey}
+        refreshChatHistoryKey={refreshChatHistoryKey}
       />
 
       <main

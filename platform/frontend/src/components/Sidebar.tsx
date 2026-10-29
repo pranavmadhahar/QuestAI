@@ -61,6 +61,8 @@ type SidebarProps = {
   onNewChat: () => void
   onSelectConversation: (conversationId: string) => void
   onDeleteConversation: (conversationId: string) => Promise<void>
+  refreshStudyDataKey: number
+  refreshChatHistoryKey: number
 }
 
 const navigationItems = [
@@ -79,6 +81,8 @@ const Sidebar = ({
   onNewChat,
   onSelectConversation,
   onDeleteConversation,
+  refreshStudyDataKey,
+  refreshChatHistoryKey,
 }: SidebarProps) => {
   const [activeItem, setActiveItem] = useState('New Chat')
   const [conversations, setConversations] = useState<Conversation[]>([])
@@ -98,8 +102,10 @@ const Sidebar = ({
   const [refreshNotesKey, setRefreshNotesKey] = useState(0)
   const [showUploadModal, setShowUploadModal] = useState(false)
 
+
   const navigate = useNavigate()
   const context = useContext(AppContext)
+
 
   if (!context) {
     throw new Error('Sidebar must be used inside AppContextProvider')
@@ -108,19 +114,22 @@ const Sidebar = ({
   const {
     backendUrl,
     isLoggedIn,
+    isGuest,
     setIsLoggedIn,
     setUserData,
     userData,
+    endGuestSession,
   } = context
 
   const displayName = userData?.name?.trim()
   const initial = displayName?.charAt(0).toUpperCase() || '?'
+  const canAccessStudyData = isLoggedIn || isGuest
 
   useEffect(() => {
     let cancelled = false
 
     const loadDomains = async () => {
-      if (!isLoggedIn) {
+      if (!canAccessStudyData) {
         setDomains([])
         setDomainsError('')
         setDomainsLoading(false)
@@ -157,13 +166,13 @@ const Sidebar = ({
     return () => {
       cancelled = true
     }
-  }, [backendUrl, isLoggedIn, refreshDomainsKey])
+  }, [backendUrl, canAccessStudyData, refreshDomainsKey, refreshStudyDataKey])
 
   useEffect(() => {
     let cancelled = false
 
     const loadNotes = async () => {
-      if (!isLoggedIn) {
+      if (!canAccessStudyData) {
         setNotes([])
         setNotesError('')
         setNotesLoading(false)
@@ -199,7 +208,7 @@ const Sidebar = ({
     return () => {
       cancelled = true
     }
-  }, [backendUrl, isLoggedIn, refreshNotesKey])
+  }, [backendUrl, canAccessStudyData, refreshNotesKey, refreshStudyDataKey])
 
   const fetchConversations = async () => {
     try {
@@ -216,12 +225,12 @@ const Sidebar = ({
   }
 
   useEffect(() => {
-    if (isLoggedIn) {
+    if (isLoggedIn || isGuest) {
       void fetchConversations()
     } else {
       setConversations([])
     }
-  }, [isLoggedIn, backendUrl])
+  }, [isLoggedIn, isGuest, backendUrl, refreshChatHistoryKey])
 
   const handleLogout = async () => {
     try {
@@ -246,6 +255,14 @@ const Sidebar = ({
       navigate('/')
     } catch {
       toast.error('Logout failed. Please try again.')
+    }
+  }
+
+  const handleExitGuestMode = async () => {
+    const success = await endGuestSession()
+
+    if (success) {
+      navigate('/', { replace: true })
     }
   }
 
@@ -607,8 +624,7 @@ const Sidebar = ({
               {label === 'Chat History' &&
                 showChatHistory &&
                 !collapsed &&
-                isLoggedIn &&
-                conversations.length > 0 && (
+                canAccessStudyData && conversations.length > 0 && (
                   <div className="ml-4 mt-1 space-y-1 border-l border-zinc-800 pl-2">
                     {conversations.map((conversation) => (
                       <div
@@ -642,7 +658,7 @@ const Sidebar = ({
 
               {label === 'My Domains' && showDomains && !collapsed && (
                 <div className="mt-1 space-y-1 pl-1">
-                  {!isLoggedIn ? (
+                  {!canAccessStudyData ? (
                     <p className="px-3 py-2 text-xs text-zinc-500">
                       Log in to view your domains.
                     </p>
@@ -696,7 +712,7 @@ const Sidebar = ({
 
               {label === 'My Notes' && showNotes && !collapsed && (
                 <div className="mt-1 space-y-1 pl-1">
-                  {!isLoggedIn ? (
+                  {!canAccessStudyData ? (
                     <p className="px-3 py-2 text-xs text-zinc-500">
                       Log in to view your notes.
                     </p>
@@ -800,10 +816,16 @@ const Sidebar = ({
               {renderItem('Settings', Settings)}
               {renderItem('Logout', LogOut, handleLogout)}
             </>
+          ) : isGuest ? (
+            <>
+              {renderItem('Guest Session', UserRound)}
+              {renderItem('Exit Guest Mode', LogOut, handleExitGuestMode)}
+              {renderItem('Login', LogIn, () => navigate('/login'))}
+            </>
           ) : (
             <>
               {renderItem('Continue as Guest', UserRound, () =>
-                navigate('/chat'),
+                navigate('/login'),
               )}
               {renderItem('Login', LogIn, () => navigate('/login'))}
             </>

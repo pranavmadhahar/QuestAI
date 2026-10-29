@@ -18,7 +18,9 @@ const Login = () => {
     const {
         backendUrl,
         setIsLoggedIn,
-        getUserData
+        getUserData,
+        startGuestSession,
+        clearGuestState,
     } = context;
 
     // Controls whether the form is used for registration or login.
@@ -33,6 +35,14 @@ const Login = () => {
 
     const loginWithGitHub = () => {
         window.location.href = backendUrl + "/api/oauth/github";
+    };
+
+    const handleGuestMode = async () => {
+        const success = await startGuestSession();
+
+        if (success) {
+            navigate("/chat", { replace: true });
+        }
     };
 
     const onSubmitHandler = async (
@@ -53,7 +63,7 @@ const Login = () => {
                 );
 
                 if (data.success) {
-
+                    clearGuestState();
                     setIsLoggedIn(true);
                     getUserData();
                     navigate("/chat", { replace: true });
@@ -74,7 +84,7 @@ const Login = () => {
                 );
 
                 if (data.success) {
-
+                    clearGuestState();
                     setIsLoggedIn(true);
                     getUserData();
                     navigate("/chat", { replace: true });
@@ -246,6 +256,25 @@ const Login = () => {
                     </p>
 
                 )}
+
+                <div className="mt-6 border-t border-gray-700 pt-5">
+                    <p className="mb-3 text-center text-xs text-gray-300">
+                        Just exploring? Try Guest Mode.
+                    </p>
+
+                    <button
+                        type="button"
+                        onClick={handleGuestMode}
+                        className="w-full rounded-full border border-gray-600 py-2.5 text-white hover:bg-slate-800 cursor-pointer"
+                    >
+                        Continue as Guest
+                    </button>
+
+                    <p className="mt-3 text-center text-xs text-gray-400">
+                        Your work is temporary and will be deleted when your guest session ends.
+                        Creating an account later will not transfer guest data.
+                    </p>
+                </div>
 
             </div>
 

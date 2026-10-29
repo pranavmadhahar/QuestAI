@@ -1,6 +1,6 @@
 import createRabbitMQChannel from "./rabbitmq.js";
 
-export async function publishRagJob(fileId: number, filePath: string) {
+export async function publishRagJob(fileId: number, filePath: string, userId: number,) {
     const { connection, channel } = await createRabbitMQChannel();
 
     // create exchange, queue and routing key
@@ -26,6 +26,7 @@ export async function publishRagJob(fileId: number, filePath: string) {
         const message = {
             file_id: fileId,
             file_path: filePath,
+            user_id: userId,
         };
 
         channel.publish(
