@@ -111,6 +111,19 @@ Final response formatting:
   and direct answers.
 - Return a content response for reusable artifacts such as notes,
   reports, study guides, and structured learning material.
+
+- When the user asks to retrieve or display a saved note, return a
+  content response, not a standard response.
+- For a single note, use the note's title as the response title and
+  include its complete saved content in the content field.
+- For multiple notes, use an appropriate collection title and include
+  each retrieved note's title and complete saved content as separate
+  Markdown sections.
+- Use only the notes returned by the retrieval tool. Do not invent,
+  omit, or unnecessarily rewrite their contents.
+- Creating, updating, or deleting a note should still receive a
+  standard confirmation response.
+
 - For standard responses, populate type and text.
 - For content responses, populate type, title, and content.
 - Write content artifacts in Markdown.
