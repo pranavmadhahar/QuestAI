@@ -69,3 +69,10 @@ Thumbs.db
 cookies.txt
 
 /json
+
+
+# Local experiments
+/platform/rag-worker/experiments/
+
+# Runtime uploaded files
+/storage/
