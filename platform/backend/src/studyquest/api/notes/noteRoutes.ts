@@ -1,14 +1,17 @@
-import { Router } from "express";
+import express, { Router } from "express";
 
-import userAuth, { userOrServiceAuth } from "../../../auth/middleware/userAuth.js";
+import userAuth, { userOrServiceAuth, userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
 
 import {
     createNoteController,
     getNotesController,
     getNoteController,
     updateNoteController,
-    deleteNoteController
+    deleteNoteController,
+    createNoteDownloadController,
+    downloadNotePdfController
 } from "./noteController.js";
+
 
 const router = Router();
 
@@ -51,5 +54,25 @@ router.delete(
     userOrServiceAuth,
     deleteNoteController
 );
+
+
+// MCP uploads a generated PDF for temporary storage.
+router.post(
+    "/downloads",
+    userOrServiceAuth,
+    express.raw({
+        type: "application/pdf",
+        limit: "10mb"
+    }),
+    createNoteDownloadController
+);
+
+// Authenticated browser downloads its PDF.
+router.get(
+    "/downloads/:downloadId",
+    userOrGuestAuth,
+    downloadNotePdfController
+);
+
 
 export default router;

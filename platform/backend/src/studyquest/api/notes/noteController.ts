@@ -8,6 +8,11 @@ import {
     deleteNote
 } from "./noteService.js";
 
+import {
+    createNoteDownload,
+    getNoteDownload
+} from "./noteDownloadService.js";
+
 
 // Create note
 export async function createNoteController(
@@ -203,6 +208,75 @@ export async function deleteNoteController(
 
         return res.status(500).json({
             message: "Failed to delete note"
+        });
+    }
+}
+
+
+// Receive a generated PDF from the trusted MCP service.
+export async function createNoteDownloadController(
+    req: Request,
+    res: Response
+) {
+    try {
+        const userId = req.user!.id;
+
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+            return res.status(400).json({
+                message: "A PDF file is required"
+            });
+        }
+
+        const filename = String(
+            req.headers["x-file-name"] ?? "studyquest-note.pdf"
+        );
+
+        const result = await createNoteDownload(
+            userId,
+            filename,
+            req.body
+        );
+
+        return res.status(201).json(result);
+    } catch (error) {
+        console.error("Create note download error:", error);
+
+        return res.status(500).json({
+            message: "Failed to prepare note download"
+        });
+    }
+}
+
+
+// Deliver the PDF to its owning user.
+export async function downloadNotePdfController(
+    req: Request,
+    res: Response
+) {
+    try {
+        const userId = req.user!.id;
+        const downloadId = req.params.downloadId;
+
+        if (typeof downloadId !== "string") {
+            return res.status(400).json({
+                error: "Invalid download ID",
+            });
+        }
+
+        const download = getNoteDownload(downloadId, userId);
+
+        if (!download) {
+            return res.status(404).json({
+                message: "Download not found or expired"
+            });
+        }
+
+        return res.download(download.filePath, download.filename);
+    } catch (error) {
+        console.error("Download note PDF error:", error);
+
+        return res.status(500).json({
+            message: "Failed to download note"
         });
     }
 }

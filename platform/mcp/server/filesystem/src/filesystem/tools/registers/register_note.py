@@ -1,9 +1,12 @@
 from fastmcp import FastMCP
 
 from ..functions import note_tools
-
+import sys
 
 def register_note_tools(mcp: FastMCP):
+    print("Registering note tools...", file=sys.stderr)
+    print("note_tools module:", note_tools, file=sys.stderr)
+    print("upload_note function:", note_tools.upload_note, file=sys.stderr)
 
     @mcp.tool
     async def create_note(
@@ -42,3 +45,13 @@ def register_note_tools(mcp: FastMCP):
     @mcp.tool
     async def delete_note(user_id: int, note_id: int) -> dict:
         return await note_tools.delete_note(user_id, note_id)
+
+    @mcp.tool
+    async def upload_note(user_id: int, note_id: int, domain_name: str, subdomain_name: str | None = None,) -> dict:
+        return await note_tools.upload_note(user_id, note_id, domain_name, subdomain_name)
+
+
+    @mcp.tool
+    async def download_note(user_id: int, note_id: int) -> dict:
+        """Generate a PDF for an existing StudyQuest note."""
+        return await note_tools.download_note(user_id, note_id)
