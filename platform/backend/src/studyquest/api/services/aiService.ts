@@ -192,14 +192,10 @@ export async function requestAiServiceStream(
                 completePayload = payload;
                 receivedComplete = true;
             } else if (eventName === "error") {
-                throw new Error(
-                    typeof data.message === "string"
-                        ? data.message
-                        : "AI streaming failed",
-                );
+                throw new Error(`AI streaming failed: ${JSON.stringify(data)}`);
             }
         } else if (eventName === "error") {
-            throw new Error("AI streaming failed");
+            throw new Error(`AI streaming failed: ${JSON.stringify(payload)}`);
         }
     };
 

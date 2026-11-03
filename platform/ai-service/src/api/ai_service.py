@@ -1,11 +1,10 @@
+import json
+import logging
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
-from langgraph.types import Command
-
-import json
-
 from fastapi.responses import StreamingResponse
+from langgraph.types import Command
+from pydantic import BaseModel
 
 from src.models.schemas import (
     AIServiceResponse,
@@ -17,6 +16,8 @@ from src.models.schemas import (
     TestResultsData,
     ChatRequest,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -237,6 +238,8 @@ async def chat_stream(
                 main_response = item["data"]["response"]
                 tool_result = item["data"]["tool_result"]
 
+                download_action = item["data"].get("download_action")
+
                 # Normal conversational answer or content artifact.
                 if not (
                     tool_result
@@ -274,10 +277,10 @@ async def chat_stream(
                             "Unsupported Main Agent response type."
                         )
 
-                    yield sse_event(
-                        "complete",
-                        final_response.model_dump(mode="json"),
-                    )
+                    complete_data = final_response.model_dump(mode="json")
+                    complete_data["download_action"] = download_action
+
+                    yield sse_event("complete", complete_data)
                     return
 
                 # A test was requested: continue through the existing
@@ -379,6 +382,7 @@ async def chat_stream(
                 return
 
         except Exception:
+            logger.exception("AI chat streaming failed")
             yield sse_event(
                 "error",
                 {"message": "The request could not be completed."},
