@@ -46,6 +46,8 @@ export async function startRagProgressConsumer(
                 message.content.toString(),
             ) as Partial<RagProgressEvent>;
 
+            console.log("[RAG PROGRESS RECEIVED]", event);
+
             const valid =
                 event.type === "rag_progress" &&
                 Number.isSafeInteger(event.file_id) &&

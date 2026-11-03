@@ -36,36 +36,28 @@ def get_retry_count(headers):
     return 0
 
 
+
 def run_job_with_progress(file_path, file_id, user_id):
-    connection = None
-    channel = None
-    report = lambda stage, status, message: None
+    report = create_progress_reporter(file_id, user_id)
 
     try:
-        try:
-            connection, channel, report = create_progress_reporter(
-                file_id,
-                user_id,
-            )
-        except Exception:
-            logger.exception(
-                "Progress reporting unavailable; continuing ingestion"
-            )
-
         result = run_rag_pipeline(file_path, file_id, report)
+
         report("pipeline", "completed", "Processing complete")
         return result
 
     except Exception:
-        report("pipeline", "failed", "Processing failed. Please try again.")
+        report(
+            "pipeline",
+            "failed",
+            "Processing failed. Please try again.",
+        )
         raise
 
     finally:
-        if channel is not None and channel.is_open:
-            channel.close()
+        report.close()
 
-        if connection is not None and connection.is_open:
-            connection.close()
+
 
 
 def consume_rag_jobs():
@@ -264,7 +256,7 @@ def consume_rag_jobs():
         raise
 
     finally:
-        executor.shutdown(wait=False)
+        executor.shutdown(wait=True)
 
         if connection.is_open:
             connection.close()
