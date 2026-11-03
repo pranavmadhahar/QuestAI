@@ -17,7 +17,9 @@ export interface TestAnswerMessage {
 export interface ChatResponseMessage {
   type: 'chat_response'
   conversation_id: string
-  data: AIServiceResponse
+  data: AIServiceResponse & {
+    download_action?: DownloadAction | null
+  }
 }
 
 export interface TestResponseMessage {
@@ -35,12 +37,23 @@ export type WebSocketRequestMessage =
   | ChatRequestMessage
   | TestAnswerMessage
 
+export type FileUploadedMessage = {
+    type: 'file_uploaded'
+    data: {
+        file_id: number
+        file_name: string
+        domain_id: number
+        subdomain_id: number | null
+    }
+}
+
 export type WebSocketResponseMessage =
   | ChatResponseMessage
   | TestResponseMessage
   | ErrorMessage
   | ChatDeltaMessage
   | RagProgressMessage
+  | FileUploadedMessage
 
 
 export type ChatDeltaMessage = {
@@ -59,4 +72,11 @@ export interface RagProgressMessage {
     status: 'started' | 'completed' | 'failed'
     message: string
   }
+}
+
+
+export interface DownloadAction {
+  action: 'download_file'
+  download_id: string
+  filename: string
 }

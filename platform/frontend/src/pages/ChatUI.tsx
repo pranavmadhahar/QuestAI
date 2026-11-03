@@ -1,15 +1,16 @@
 
 import { useContext, useEffect, useRef, useState } from 'react'
+import { toast } from 'react-toastify';
+import axios from 'axios'
+
 import { AppContext } from '../context/AppContext'
+
 import Sidebar from '../components/Sidebar'
 import ChatComposer from '../components/ChatComposer'
 import StandardMessage from '../components/StandardMessage'
 import ContentCard from '../components/ContentCard'
 import TestComponent from '../components/TestComponent'
-
-import axios from 'axios'
 import type { ConversationMessage } from '../types/ConversationMessage'
-
 import type {
   AIServiceResponse,
 } from '../types/AIServiceResponse'
@@ -41,6 +42,8 @@ const ChatUI = () => {
   const activeTestSessionIdRef = useRef<string | null>(null)
   const activeAssistantMessageIdRef = useRef<string | null>(null)
 
+  const ragProgressRef = useRef(new Map<number, string[]>());
+
   const context = useContext(AppContext)
 
   if (!context) {
@@ -49,8 +52,10 @@ const ChatUI = () => {
 
   const { backendUrl, isLoggedIn, isGuest, handleRagProgress } = context
 
+
   useEffect(() => {
     const wsUrl = backendUrl.replace(/^http/, 'ws')
+
     const guestToken = isGuest
       ? sessionStorage.getItem('studyquest_guest_token')
       : null
@@ -59,189 +64,317 @@ const ChatUI = () => {
       ? ['questai', `guest.${guestToken}`]
       : ['questai']
 
-    const socket = new WebSocket(wsUrl, protocols)
-    socketRef.current = socket
+    let shouldReconnect = true
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let retryDelay = 1000
 
-    socket.onopen = () => {
-      console.log('Connected to QuestAI WebSocket')
-    }
+    const connectSocket = () => {
+      if (!shouldReconnect) return
 
-    socket.onmessage = (event: MessageEvent<string>) => {
-      let message: WebSocketResponseMessage
+      const currentSocket = socketRef.current
 
-      try {
-        message = JSON.parse(event.data) as WebSocketResponseMessage
-      } catch {
-        setError('Received an invalid response from the server.')
-        setIsLoading(false)
-        pendingRequestRef.current = false
+      // Avoid creating duplicate connections.
+      if (
+        currentSocket &&
+        (currentSocket.readyState === WebSocket.OPEN ||
+          currentSocket.readyState === WebSocket.CONNECTING)
+      ) {
         return
       }
 
-      if (message.type === 'error') {
+      const socket = new WebSocket(wsUrl, protocols)
+      socketRef.current = socket
+
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
+
+      socket.onopen = () => {
+        console.log('Connected to QuestAI WebSocket')
+
+        retryDelay = 1000
+
+        setError((previous) =>
+          previous === 'WebSocket connection error. Please try again.'
+            ? ''
+            : previous
+        )
+      }
+
+      socket.onmessage = (event: MessageEvent<string>) => {
+        let message: WebSocketResponseMessage
+
+        try {
+          message = JSON.parse(event.data) as WebSocketResponseMessage
+        } catch {
+          setError('Received an invalid response from the server.')
+          setIsLoading(false)
+          pendingRequestRef.current = false
+          return
+        }
+
+        if (message.type === 'error') {
           setError(message.message)
           setIsLoading(false)
           pendingRequestRef.current = false
           return
-      }
-
-      if (message.type === 'rag_progress') {
-          handleRagProgress(message.data);
-          return;
-      }
-
-      if (message.type === 'chat_delta') {
-        const activeId = activeAssistantMessageIdRef.current
-
-        if (
-          !activeId ||
-          message.conversation_id !== conversationIdRef.current
-        ) {
-          return
         }
 
-        setMessages((previous) =>
-          previous.map((item) =>
-            item.id === activeId &&
-            item.role === 'assistant' &&
-            'streamingText' in item
-              ? {
-                  ...item,
-                  streamingText: item.streamingText + message.data.text,
-                }
-              : item,
-          ),
-        )
+        if (message.type === 'rag_progress') {
+          const { file_id, stage, status, message: progressMessage } =
+            message.data
 
-        return
-      }
+          const toastId = `rag-file-${file_id}`
+          const isFailure = status === 'failed'
+          const isSuccess = stage === 'pipeline' && status === 'completed'
 
-      if (message.type === 'chat_response') {
-        const response: ChatResponseMessage = message
+          const progressMessages =
+            ragProgressRef.current.get(file_id) ?? []
 
-          // Ignore a response belonging to an older conversation.
-        if (response.conversation_id !== conversationIdRef.current) {
-          return
-        }
+          progressMessages.push(progressMessage)
+          ragProgressRef.current.set(file_id, progressMessages)
 
-        setRefreshStudyDataKey((previous) => previous + 1)
-        setRefreshChatHistoryKey((previous) => previous + 1)
-        
-        const aiResponse = response.data
+          const renderProgress = (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: '14px' }}>
+                  Interview-Prep.docx
+                </div>
+                <div style={{ fontSize: '12px', color: '#a1a1aa' }}>
+                  RAG processing progress
+                </div>
+              </div>
 
-        if (
-          aiResponse.type === 'test' &&
-          aiResponse.status === 'awaiting_answer' &&
-          aiResponse.session_id
-        ) {
-          activeTestSessionIdRef.current = aiResponse.session_id
-        }
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {progressMessages.map((item, index) => (
+                  <div
+                    key={index}
+                    style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}
+                  >
+                    <span style={{ minWidth: '20px', color: '#a1a1aa', fontWeight: 600 }}>
+                      {index + 1}.
+                    </span>
+                    <span>{item}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
 
-        const activeId = activeAssistantMessageIdRef.current
-
-        setMessages((previous) => {
-          if (!activeId) {
-            return [
-              ...previous,
-              {
-                id: crypto.randomUUID(),
-                role: 'assistant',
-                response: aiResponse,
-              },
-            ]
+          if (!toast.isActive(toastId)) {
+            toast.loading(renderProgress, {
+              toastId,
+              autoClose: false,
+            })
           }
 
-          let found = false
-
-          const updated = previous.map((item) => {
-            if (item.id !== activeId) return item
-
-            found = true
-
-            return {
-              id: activeId,
-              role: 'assistant' as const,
-              response: aiResponse,
-            }
+          toast.update(toastId, {
+            render: renderProgress,
+            type: isFailure ? 'error' : isSuccess ? 'success' : 'info',
+            isLoading: !isFailure && !isSuccess,
+            autoClose: isFailure || isSuccess ? 8000 : false,
           })
 
-          return found
-            ? updated
-            : [
+          return
+        }
+
+        if (message.type === 'file_uploaded') {
+          setRefreshStudyDataKey((previous) => previous + 1)
+          return
+        }
+
+        if (message.type === 'chat_delta') {
+          const activeId = activeAssistantMessageIdRef.current
+
+          if (
+            !activeId ||
+            message.conversation_id !== conversationIdRef.current
+          ) {
+            return
+          }
+
+          setMessages((previous) =>
+            previous.map((item) =>
+              item.id === activeId &&
+              item.role === 'assistant' &&
+              'streamingText' in item
+                ? {
+                    ...item,
+                    streamingText: item.streamingText + message.data.text,
+                  }
+                : item
+            )
+          )
+
+          return
+        }
+
+        if (message.type === 'chat_response') {
+          const response: ChatResponseMessage = message
+
+          if (response.conversation_id !== conversationIdRef.current) {
+            return
+          }
+
+          setRefreshStudyDataKey((previous) => previous + 1)
+          setRefreshChatHistoryKey((previous) => previous + 1)
+
+          const aiResponse = response.data
+
+          const downloadAction = response.data.download_action
+
+          if (downloadAction?.action === 'download_file') {
+            const link = document.createElement('a')
+
+            link.href = `${backendUrl}/api/studyquest/notes/downloads/${downloadAction.download_id}`
+            link.download = downloadAction.filename
+
+            document.body.appendChild(link)
+            link.click()
+            link.remove()
+          }
+
+          if (
+            aiResponse.type === 'test' &&
+            aiResponse.status === 'awaiting_answer' &&
+            aiResponse.session_id
+          ) {
+            activeTestSessionIdRef.current = aiResponse.session_id
+          }
+
+          const activeId = activeAssistantMessageIdRef.current
+
+          setMessages((previous) => {
+            if (!activeId) {
+              return [
                 ...previous,
                 {
                   id: crypto.randomUUID(),
-                  role: 'assistant' as const,
+                  role: 'assistant',
                   response: aiResponse,
                 },
               ]
-        })
+            }
 
-        activeAssistantMessageIdRef.current = null
+            let found = false
 
+            const updated = previous.map((item) => {
+              if (item.id !== activeId) return item
 
+              found = true
 
-        setIsLoading(false)
-        pendingRequestRef.current = false
-        return
+              return {
+                id: activeId,
+                role: 'assistant' as const,
+                response: aiResponse,
+              }
+            })
 
-      }
+            return found
+              ? updated
+              : [
+                  ...previous,
+                  {
+                    id: crypto.randomUUID(),
+                    role: 'assistant' as const,
+                    response: aiResponse,
+                  },
+                ]
+          })
 
-      if (message.type === 'test_response') {
-        const response: TestResponseMessage = message
-        const aiResponse = response.data
+          activeAssistantMessageIdRef.current = null
+          setIsLoading(false)
+          pendingRequestRef.current = false
 
-        // Ensure the response belongs to the active test session.
-        if (response.session_id !== activeTestSessionIdRef.current) 
-        {
-          setError('Received a response for an unexpected test session.')
+          return
+        }
+
+        if (message.type === 'test_response') {
+          const response: TestResponseMessage = message
+          const aiResponse = response.data
+
+          if (response.session_id !== activeTestSessionIdRef.current) {
+            setError('Received a response for an unexpected test session.')
+            setIsLoading(false)
+            pendingRequestRef.current = false
+            return
+          }
+
+          setMessages((previous) => [
+            ...previous,
+            {
+              id: crypto.randomUUID(),
+              role: 'assistant',
+              response: aiResponse,
+            },
+          ])
+
+          if (aiResponse.status === 'completed') {
+            activeTestSessionIdRef.current = null
+          } else {
+            activeTestSessionIdRef.current = response.session_id
+          }
+
           setIsLoading(false)
           pendingRequestRef.current = false
           return
         }
+      }
 
-        setMessages((previous) => [
-          ...previous,
-          {
-            id: crypto.randomUUID(),
-            role: 'assistant',
-            response: aiResponse,
-          },
-        ])
+      socket.onerror = () => {
+        setError('WebSocket connection error. Please try again.')
+      }
 
-        if (aiResponse.status === 'completed') {
-          activeTestSessionIdRef.current = null
-        } else {
-          activeTestSessionIdRef.current = response.session_id
+      socket.onclose = () => {
+        if (socketRef.current === socket) {
+          socketRef.current = null
+          setIsLoading(false)
+          pendingRequestRef.current = false
         }
 
-        setIsLoading(false)
-        pendingRequestRef.current = false
-        return
+        if (shouldReconnect) {
+          reconnectTimer = setTimeout(() => {
+            connectSocket()
+          }, retryDelay)
 
+          retryDelay = Math.min(retryDelay * 2, 10000)
+        }
       }
-
     }
 
-    socket.onerror = () => {
-      setError('WebSocket connection error. Please try again.')
-      setIsLoading(false)
-      pendingRequestRef.current = false
-    }
-
-    socket.onclose = () => {
-      if (socketRef.current === socket) {
-        socketRef.current = null
+    const handlePageVisible = () => {
+      if (document.visibilityState === 'visible') {
+        connectSocket()
       }
-      setIsLoading(false)
-      pendingRequestRef.current = false
     }
+
+    // Initial connection.
+    connectSocket()
+
+    // Recheck connection when returning to the tab.
+    document.addEventListener('visibilitychange', handlePageVisible)
+    window.addEventListener('pageshow', connectSocket)
 
     return () => {
-      socket.close()
+      shouldReconnect = false
+
+      document.removeEventListener('visibilitychange', handlePageVisible)
+      window.removeEventListener('pageshow', connectSocket)
+
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer)
+      }
+
+      const socket = socketRef.current
       socketRef.current = null
+
+      if (socket) {
+        socket.close()
+      }
     }
   }, [backendUrl, isGuest])
+
 
 
   const handleSelectConversation = async (conversationId: string) => {
