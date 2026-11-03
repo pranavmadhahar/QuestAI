@@ -2,15 +2,10 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from langchain_openai import ChatOpenAI
+from workflows.llm import llm
 from workflows.state import MCPState
 from tool_registry.tool_sets import github_tools
 
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0
-)
 
 tools = github_tools
 

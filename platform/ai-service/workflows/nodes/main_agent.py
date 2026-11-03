@@ -11,12 +11,12 @@ from pydantic import BaseModel
 from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
+from workflows.llm import llm
 from workflows.tools.studytool import study_tool
 from workflows.tools.youtubetool import youtube_tool
 from workflows.tools.githubtool import github_tool
-from workflows.tools.googledrivetool import googledrive_tool
-from tool_registry.tool_sets import deep_agent_tools
 from workflows.tools.testtool import test_tool
+from workflows.tools.googledrivetool import googledrive_tool
 
 from workflows.runtime_context import StudyQuestContext
 from workflows.tools.filesystem_tools import filesystem_wrapper_tools
@@ -132,6 +132,13 @@ Final response formatting:
 - Never use the final response format to represent test questions
   or test results. The Test workflow handles those through its tool
   result and the FastAPI orchestration layer.
+
+When the user requests a note download:
+- Call the download_note tool.
+- If the tool succeeds, tell the user that the PDF is ready.
+- Do not generate Markdown links, URLs, sandbox paths, or download links.
+- The application automatically triggers the browser download.
+- If the tool fails, clearly explain the failure.
 """
 
 def create_main_agent(checkpointer=None):
@@ -157,7 +164,7 @@ def create_main_agent(checkpointer=None):
             print(tool.name)
 
     deep_agent = create_deep_agent(
-        model="openai:gpt-5.5",
+        model=llm,
         tools=tools,
         system_prompt=system_prompt,
         response_format=MainAgentResponse,
@@ -166,6 +173,7 @@ def create_main_agent(checkpointer=None):
     )
 
     return deep_agent
+
 
 
 
@@ -206,18 +214,34 @@ async def invoke_deep_agent(
         default=-1,
     )
 
-    # Extract only a test_tool result from the current turn.
+    # Extract tool results from the current turn.
     tool_result = None
+    download_action = None
 
     for message in reversed(messages[last_user_index + 1:]):
-        if (
-            isinstance(message, ToolMessage)
-            and message.name == "test_tool"
-        ):
+        if not isinstance(message, ToolMessage):
+            continue
+
+        if message.name == "test_tool" and tool_result is None:
             if isinstance(message.content, str):
                 tool_result = json.loads(message.content)
             else:
                 tool_result = message.content
+
+        elif message.name == "download_note" and download_action is None:
+            content = message.content
+
+            if isinstance(content, str):
+                content = json.loads(content)
+
+            if isinstance(content, dict) and content.get("success") is True:
+                download_action = {
+                    "action": "download_file",
+                    "download_id": content["download_id"],
+                    "filename": content["filename"],
+                }
+
+        if tool_result is not None and download_action is not None:
             break
 
     # The final answer is now a validated structured response.
@@ -237,6 +261,7 @@ async def invoke_deep_agent(
     return {
         "response": response,
         "tool_result": tool_result,
+        "download_action": download_action,
     }
 
 
@@ -310,6 +335,9 @@ class StructuredTextExtractor:
         return ""
 
 
+
+
+
 async def stream_deep_agent(
     deep_agent,
     query: str,
@@ -322,24 +350,18 @@ async def stream_deep_agent(
     extractor = StructuredTextExtractor()
     final_state = None
     test_tool_result = None
+    download_action = None
 
     async for mode, chunk in deep_agent.astream(
-        {
-            "messages": [
-                {"role": "user", "content": query}
-            ]
-        },
+        {"messages": [{"role": "user", "content": query}]},
         config=config,
         context=context,
         stream_mode=["messages", "values"],
     ):
-        # Keep your existing event-handling code here.
         if mode == "values":
             final_state = chunk
             messages = chunk.get("messages", [])
 
-            # Detect a test-start action before streaming its placeholder
-            # response as ordinary chat text.
             last_user_index = max(
                 (
                     i for i, message in enumerate(messages)
@@ -349,23 +371,63 @@ async def stream_deep_agent(
             )
 
             for message in reversed(messages[last_user_index + 1:]):
+                if not isinstance(message, ToolMessage):
+                    continue
+
                 if (
-                    isinstance(message, ToolMessage)
-                    and message.name == "test_tool"
+                    message.name == "test_tool"
+                    and test_tool_result is None
                 ):
                     test_tool_result = (
                         json.loads(message.content)
                         if isinstance(message.content, str)
                         else message.content
                     )
+
+                elif (
+                    message.name == "download_note"
+                    and download_action is None
+                ):
+                    content = message.content
+
+                    # MCP results can arrive as a list of text blocks.
+                    if isinstance(content, list):
+                        content = next(
+                            (
+                                block.get("text")
+                                for block in content
+                                if isinstance(block, dict)
+                                and block.get("type") == "text"
+                            ),
+                            None,
+                        )
+
+                    if isinstance(content, str):
+                        content = json.loads(content)
+
+                    if (
+                        isinstance(content, dict)
+                        and content.get("success") is True
+                    ):
+                        download_action = {
+                            "action": "download_file",
+                            "download_id": content["download_id"],
+                            "filename": content["filename"],
+                        }
+
+                if (
+                    test_tool_result is not None
+                    and download_action is not None
+                ):
                     break
 
         elif mode == "messages":
             message_chunk, metadata = chunk
 
-            # Only extract ordinary text blocks. Never forward reasoning
-            # blocks or tool-call arguments to the client.
-            if test_tool_result and test_tool_result.get("action") == "start_test":
+            if (
+                test_tool_result
+                and test_tool_result.get("action") == "start_test"
+            ):
                 continue
 
             content = message_chunk.content
@@ -378,10 +440,14 @@ async def stream_deep_agent(
                 blocks = []
 
             for block in blocks:
-                if not isinstance(block, dict) or block.get("type") != "text":
+                if (
+                    not isinstance(block, dict)
+                    or block.get("type") != "text"
+                ):
                     continue
 
                 fragment = block.get("text", "")
+
                 if not isinstance(fragment, str):
                     continue
 
@@ -393,9 +459,10 @@ async def stream_deep_agent(
                         "data": {"text": delta},
                     }
 
-
     if final_state is None:
-        raise RuntimeError("Main Agent stream returned no final state.")
+        raise RuntimeError(
+            "Main Agent stream returned no final state."
+        )
 
     structured_response = final_state.get("structured_response")
 
@@ -415,5 +482,6 @@ async def stream_deep_agent(
         "data": {
             "response": response,
             "tool_result": test_tool_result,
+            "download_action": download_action,
         },
     }

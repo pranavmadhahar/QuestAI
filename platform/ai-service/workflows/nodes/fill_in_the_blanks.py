@@ -2,7 +2,7 @@
 import json
 
 from pydantic import BaseModel
-from langchain_openai import ChatOpenAI
+from workflows.llm import llm
 from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 
 from workflows.state import TestState
@@ -17,12 +17,6 @@ research_tools = tavily_tools + arxiv_tools
 research_tools_by_name = {
     tool.name: tool for tool in research_tools
 }
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0,
-)
-
 
 class PreparedContext(BaseModel):
     context: list[str]

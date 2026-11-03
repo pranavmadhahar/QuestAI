@@ -1,6 +1,6 @@
 
 from pydantic import BaseModel
-from langchain_openai import ChatOpenAI
+from workflows.llm import llm
 from workflows.state import TestState
 
 
@@ -10,13 +10,7 @@ class TestSummary(BaseModel):
     areas_to_improve: list[str]
 
 
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0
-)
-
 summary_llm = llm.with_structured_output(TestSummary)
-
 
 def generate_summary(state: TestState):
     total = len(state["questions"])

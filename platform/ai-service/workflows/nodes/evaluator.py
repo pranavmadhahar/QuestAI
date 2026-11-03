@@ -1,6 +1,6 @@
 
 from pydantic import BaseModel, ConfigDict
-from langchain_openai import ChatOpenAI
+from workflows.llm import llm
 
 from workflows.state import TestState
 
@@ -21,11 +21,6 @@ class AnswerEvaluation(BaseModel):
     evaluations: list[EvaluationItem]
     score: int
 
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0,
-)
 
 evaluator_llm = llm.with_structured_output(AnswerEvaluation)
 

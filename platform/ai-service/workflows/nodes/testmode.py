@@ -3,7 +3,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from pydantic import BaseModel
-from langchain_openai import ChatOpenAI
+from workflows.llm import llm
 from langchain_core.prompts import ChatPromptTemplate
 
 from workflows.state import TestState
@@ -13,12 +13,6 @@ class TestQuestion(BaseModel):
     question: str
     options: list[str]
     answer: str
-
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0
-)
 
 test_llm = llm.with_structured_output(TestQuestion)
 

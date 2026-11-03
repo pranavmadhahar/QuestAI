@@ -3,7 +3,7 @@ from typing import Literal
 from dotenv import load_dotenv
 load_dotenv()
 
-from langchain_openai import ChatOpenAI
+from workflows.llm import llm
 from pydantic import BaseModel, Field
 
 from core.database import conn
@@ -17,10 +17,7 @@ class SourceResolution(BaseModel):
     subdomain_id: int | None = None
 
 
-resolver_llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0,
-).with_structured_output(SourceResolution)
+resolver_llm = llm.with_structured_output(SourceResolution)
 
 
 def resolve_test_sources(state: TestState):

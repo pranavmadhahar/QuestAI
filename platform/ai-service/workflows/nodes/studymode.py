@@ -3,17 +3,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 
+from workflows.llm import llm
 from workflows.state import StudyState
-
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0
-)
-
 
 study_prompt = ChatPromptTemplate.from_messages([
 

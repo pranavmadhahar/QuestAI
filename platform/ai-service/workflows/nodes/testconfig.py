@@ -2,7 +2,7 @@
 from dotenv import load_dotenv
 load_dotenv()
 
-from langchain_openai import ChatOpenAI
+from workflows.llm import llm
 from pydantic import BaseModel
 from typing import Literal
 
@@ -13,11 +13,6 @@ class TestConfiguration(BaseModel):
     test_type: Literal["mcq", "open_ended"] | None
     question_count: int | None
 
-
-llm = ChatOpenAI(
-    model="gpt-4o-mini",
-    temperature=0
-)
 
 config_llm = llm.with_structured_output(TestConfiguration)
 
