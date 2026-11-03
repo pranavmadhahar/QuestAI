@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import os
 import httpx
+import mimetypes
 from dotenv import load_dotenv
 
 load_dotenv()
 
 from . import domain_tools
-from ..helper import resolve_source, find_studyquest_file
+from ..helper import resolve_source, find_studyquest_file, get_internal_service_headers
 
 
 BACKEND_URL = "http://localhost:4000"
@@ -19,7 +20,7 @@ async def get_domain_files(user_id: int, name: str) -> dict:
     """Get all files inside a domain."""
 
     try:
-        domains = await domain_tools.get_domains()
+        domains = await domain_tools.get_domains(user_id)
 
         domain_id = None
 
@@ -35,11 +36,12 @@ async def get_domain_files(user_id: int, name: str) -> dict:
 
         async with httpx.AsyncClient() as client:
             response = await client.get(
-                f"{BACKEND_URL}/api/studyquest/files?domain_id={domain_id}",
+                f"{BACKEND_URL}/api/studyquest/files",
                 headers={
                     "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
                     "x-user-id": str(user_id),
                 },
+                params={"domainId": domain_id},
             )
 
         response.raise_for_status()
@@ -57,7 +59,7 @@ async def get_domain_contents(user_id: int, name: str) -> dict:
     """Get domain, subdomains, and files."""
 
     try:
-        domains = await domain_tools.get_domains()
+        domains = await domain_tools.get_domains(user_id)
 
         domain_id = None
 
@@ -73,11 +75,12 @@ async def get_domain_contents(user_id: int, name: str) -> dict:
 
         async with httpx.AsyncClient() as client:
             response = await client.get(
-                f"{BACKEND_URL}/api/studyquest/files/contents?domain_id={domain_id}",
+                f"{BACKEND_URL}/api/studyquest/files/contents",
                 headers={
                     "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
                     "x-user-id": str(user_id),
                 },
+                params={"domainId": domain_id},
             )
 
         response.raise_for_status()
@@ -100,7 +103,7 @@ async def copy_file_to_domain(
     """Copy a file into a StudyQuest domain."""
 
     try:
-        source = await resolve_source(file_name)
+        source = await resolve_source(file_name, user_id)
 
         domains = await domain_tools.get_domains(user_id)
 
@@ -151,64 +154,70 @@ async def copy_file_to_domain(
         }
 
 
+
+
 # Upload a local file into a domain
 async def upload_file(
     user_id: int,
     domain_name: str,
     file_name: str,
-    new_name: str | None = None
+    new_name: str | None = None,
+    subdomain_name: str | None = None,
 ) -> dict:
-    """Upload a local file to a StudyQuest domain."""
+    """Upload a local file into a user's domain or subdomain."""
 
     try:
-        source = await resolve_source(file_name)
+        # 1. Resolve and validate the upload destination.
+        destination = await resolve_upload_destination(
+            user_id,
+            domain_name,
+            subdomain_name,
+        )
+
+        if destination.get("error"):
+            return destination
+
+        domain = destination["domain"]
+        subdomain = destination["subdomain"]
+
+        # 2. Resolve the source file.
+        source = await resolve_source(file_name, user_id)
 
         if source["source_type"] != "local":
             return {
-                "error": "File is already inside StudyQuest"
+                "error": "This file is already inside StudyQuest."
             }
 
         source_path = source["path"]
+        upload_name = new_name or os.path.basename(source_path)
 
-        domains = await domain_tools.get_domains(user_id)
+        # 3. Prepare the upload destination.
+        data = {
+            "domainId": str(domain["id"]),
+        }
 
-        domain_id = None
+        if subdomain:
+            data["subdomainId"] = str(subdomain["id"])
 
-        for domain in domains:
-            if domain["name"] == domain_name:
-                domain_id = domain["id"]
-                break
-
-        if domain_id is None:
-            return {
-                "error": f"Domain '{domain_name}' not found"
-            }
-
-        upload_name = new_name or file_name
-
+        # 4. Upload using the existing protected Express API.
         with open(source_path, "rb") as file:
+            content_type, _ = mimetypes.guess_type(upload_name)
+            content_type = content_type or "application/octet-stream"
 
             files = {
                 "file": (
                     upload_name,
                     file,
-                    "application/octet-stream"
+                    content_type,
                 )
-            }
-
-            data = {
-                "domainId": str(domain_id)
             }
 
             async with httpx.AsyncClient() as client:
                 response = await client.post(
-                    f"{BACKEND_URL}/api/studyquest/files/upload",
-                    headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                    },
+                    f"{BACKEND_URL}/api/studyquest/files",
+                    headers=get_internal_service_headers(user_id),
                     files=files,
-                    data=data
+                    data=data,
                 )
 
         response.raise_for_status()
@@ -216,14 +225,23 @@ async def upload_file(
         return response.json()
 
     except FileNotFoundError as error:
+        return {"error": str(error)}
+
+    except httpx.HTTPStatusError as error:
         return {
-            "error": str(error)
+            "error": (
+                f"Upload failed ({error.response.status_code}): "
+                f"{error.response.text}"
+            )
         }
 
     except httpx.HTTPError as error:
-        return {
-            "error": str(error)
-        }
+        return {"error": str(error)}
+
+    except RuntimeError as error:
+        return {"error": str(error)}
+
+
 
 
 # Delete a file
@@ -231,7 +249,7 @@ async def delete_file(user_id: int, name: str) -> dict:
     """Delete a file from StudyQuest."""
 
     try:
-        file = await find_studyquest_file(name)
+        file = await find_studyquest_file(name, user_id)
 
         if file is None:
             return {
@@ -257,3 +275,20 @@ async def delete_file(user_id: int, name: str) -> dict:
         return {
             "error": str(error)
         }
+
+
+
+def find_subdomain(subdomains: list, name: str) -> dict | None:
+    for subdomain in subdomains:
+        if subdomain["name"] == name:
+            return subdomain
+
+        result = find_subdomain(
+            subdomain.get("subdomains", []),
+            name,
+        )
+
+        if result:
+            return result
+
+    return None

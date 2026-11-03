@@ -1,10 +1,15 @@
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 from pathlib import Path
 
 import httpx
 
+from .functions import domain_tools
 
-BACKEND_URL = "http://localhost:5000"
+
+BACKEND_URL = "http://localhost:4000"
 
 # Only these locations are exposed to the filesystem MCP.
 ALLOWED_LOCATIONS = [
@@ -13,23 +18,21 @@ ALLOWED_LOCATIONS = [
 ]
 
 
-async def find_studyquest_file(file_name: str) -> dict | None:
-    """Find a file already registered in StudyQuest."""
-
+async def find_studyquest_file(
+    file_name: str,
+    user_id: int,
+) -> dict | None:
     async with httpx.AsyncClient() as client:
         response = await client.get(
             f"{BACKEND_URL}/api/studyquest/files/search",
-            params={"name": file_name}
+            params={"name": file_name},
+            headers=get_internal_service_headers(user_id),
         )
 
     response.raise_for_status()
-
     result = response.json()
 
-    if not result:
-        return None
-
-    return result
+    return result.get("file")
 
 
 def find_local_file(file_name: str) -> str | None:
@@ -48,29 +51,108 @@ def find_local_file(file_name: str) -> str | None:
     return None
 
 
-async def resolve_source(file_name: str) -> dict:
-    """
-    Resolve a file from either StudyQuest or the local filesystem.
-    """
+async def resolve_source(file_name: str, user_id: int) -> dict:
+    path = Path(file_name).expanduser()
 
-    # Search StudyQuest first
-    studyquest_file = await find_studyquest_file(file_name)
+    # First, check whether the supplied path is already a local file.
+    if path.is_file():
+        return {"source_type": "local", "path": str(path.resolve())}
+
+    # Otherwise, check the user's StudyQuest files.
+    studyquest_file = await find_studyquest_file(file_name, user_id)
 
     if studyquest_file:
         return {
             "source_type": "studyquest",
-            "file": studyquest_file
+            "file": studyquest_file,
         }
 
-    # Search local filesystem
+    # Finally, search the allowed local directories.
     local_file = find_local_file(file_name)
 
     if local_file:
+        return {"source_type": "local", "path": local_file}
+
+    raise FileNotFoundError(f"File '{file_name}' not found")
+
+
+def get_internal_service_headers(user_id: int) -> dict[str, str]:
+    token = os.getenv("INTERNAL_SERVICE_TOKEN")
+
+    if not token:
+        raise RuntimeError("INTERNAL_SERVICE_TOKEN is not configured.")
+
+    return {
+        "x-internal-service-token": token,
+        "x-user-id": str(user_id),
+    }
+
+
+
+async def resolve_upload_destination(
+    user_id: int,
+    domain_name: str,
+    subdomain_name: str | None = None,
+) -> dict:
+    """Validate and resolve a domain and optional subdomain."""
+
+    domains_response = await domain_tools.get_domains(user_id)
+
+    if domains_response.get("error"):
+        return domains_response
+
+    domains = domains_response.get("domains", [])
+
+    if not domains:
+        return {"error": "No domains found. Please create a domain first."}
+
+    domain = next(
+        (item for item in domains if item["name"] == domain_name),
+        None,
+    )
+
+    if not domain:
+        available = ", ".join(item["name"] for item in domains)
         return {
-            "source_type": "local",
-            "path": local_file
+            "error": (
+                f"Domain '{domain_name}' does not exist. "
+                f"Available domains: {available}"
+            )
         }
 
-    raise FileNotFoundError(
-        f"File '{file_name}' not found"
-    )
+    subdomain = None
+
+    if subdomain_name:
+        tree = await domain_tools.get_domain_tree(user_id)
+
+        if tree.get("error"):
+            return tree
+
+        target_domain = next(
+            (
+                item for item in tree.get("domains", [])
+                if item["id"] == domain["id"]
+            ),
+            None,
+        )
+
+        if not target_domain:
+            return {"error": f"Could not retrieve domain '{domain_name}'."}
+
+        subdomain = find_subdomain(
+            target_domain.get("subdomains", []),
+            subdomain_name,
+        )
+
+        if not subdomain:
+            return {
+                "error": (
+                    f"Subdomain '{subdomain_name}' does not exist "
+                    f"inside domain '{domain_name}'."
+                )
+            }
+
+    return {
+        "domain": domain,
+        "subdomain": subdomain,
+    }

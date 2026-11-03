@@ -1,8 +1,11 @@
-
 import { Router } from "express";
 import multer from "multer";
 
-import { userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
+import {
+    userOrGuestAuth,
+    userOrServiceAuth
+} from "../../../auth/middleware/userAuth.js";
+
 import {
     getDomainFilesController,
     uploadFileController,
@@ -33,33 +36,31 @@ router.get(
 );
 
 // Upload a file to a domain or subdomain.
-// Multipart fields: domainId, optional subdomainId, and file.
 router.post(
     "/",
-    userOrGuestAuth,
+    userOrServiceAuth,
     upload.single("file"),
     uploadFileController
 );
 
 // Copy a file into a domain or subdomain.
-// Body: domainId, sourcePath, optional fileName and subdomainId.
 router.post(
     "/copy",
-    userOrGuestAuth,
+    userOrServiceAuth,
     copyFileController
 );
 
 // Delete a file.
 router.delete(
     "/:fileId",
-    userOrGuestAuth,
+    userOrServiceAuth,
     deleteFileController
 );
 
 // Search files by name.
 router.get(
     "/search",
-    userOrGuestAuth,
+    userOrServiceAuth,
     searchFileController
 );
 
