@@ -1,6 +1,6 @@
 
 import { useContext, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import {
@@ -29,6 +29,7 @@ import type { Conversation } from '../types/Conversation'
 import { AppContext } from '../context/AppContext'
 import { assets } from '../assets/assets'
 import UploadFilesModal from './UploadFilesModal'
+import { connectGoogleDrive } from '../services/googleDriveService'
 
 type FileNode = {
   id: string
@@ -101,10 +102,14 @@ const Sidebar = ({
   const [notesError, setNotesError] = useState('')
   const [refreshNotesKey, setRefreshNotesKey] = useState(0)
   const [showUploadModal, setShowUploadModal] = useState(false)
+  const [showDriveConfirmation, setShowDriveConfirmation] = useState(false)
+  const [driveConnecting, setDriveConnecting] = useState(false)
+  
 
 
   const navigate = useNavigate()
   const context = useContext(AppContext)
+  const location = useLocation()
 
 
   if (!context) {
@@ -124,6 +129,68 @@ const Sidebar = ({
   const displayName = userData?.name?.trim()
   const initial = displayName?.charAt(0).toUpperCase() || '?'
   const canAccessStudyData = isLoggedIn || isGuest
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search)
+    const driveStatus = params.get('drive')
+
+    if (!driveStatus) return
+
+    if (driveStatus === 'connected') {
+      toast.success('Google Drive connected successfully.')
+    } else if (driveStatus === 'error') {
+      toast.error('Google Drive connection failed.')
+    }
+
+    params.delete('drive')
+
+    navigate(
+      {
+        pathname: location.pathname,
+        search: params.toString() ? `?${params.toString()}` : '',
+      },
+      { replace: true },
+    )
+  }, [location.pathname, location.search, navigate])
+
+
+  const handleGoogleDriveClick = () => {
+    setActiveItem('Google Drive')
+
+    if (collapsed) {
+      onToggle()
+    }
+
+    setShowDriveConfirmation(true)
+}
+
+const handleConnectGoogleDrive = async () => {
+  try {
+    setDriveConnecting(true)
+
+    const result = await connectGoogleDrive(backendUrl)
+
+    if (result.status === 'authorization_required') {
+      window.location.assign(result.authorization_url)
+      return
+    }
+
+    if (result.status === 'already_connected') {
+      toast.success('Google Drive is already connected.')
+      setShowDriveConfirmation(false)
+    }
+  } catch (error) {
+    console.error('Google Drive connection failed:', error)
+    toast.error('Unable to connect Google Drive.')
+  } finally {
+    setDriveConnecting(false)
+  }
+}
+
+
+
+
+
 
   useEffect(() => {
     let cancelled = false
@@ -609,6 +676,23 @@ const Sidebar = ({
                       : <ChevronRight size={15} />
                   )}
                 </button>
+              ) : label === 'Google Drive' ? (
+                <button
+                  type="button"
+                  onClick={handleGoogleDriveClick}
+                  title={collapsed ? label : undefined}
+                  className={`flex h-10 w-full items-center gap-3 rounded-lg
+                    text-sm transition-colors
+                    ${collapsed ? 'justify-center px-0' : 'px-3'}
+                    ${
+                      activeItem === label
+                        ? 'bg-zinc-800 font-medium text-teal-300'
+                        : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+                    }`}
+                >
+                  <Icon size={19} strokeWidth={1.8} className="shrink-0" />
+                  {!collapsed && <span className="flex-1 text-left">{label}</span>}
+                </button>
               ) : (
                 renderItem(
                   label,
@@ -617,8 +701,51 @@ const Sidebar = ({
                     ? onNewChat
                     : label === 'Upload Files'
                       ? () => setShowUploadModal(true)
-                      : undefined,
+                        : undefined,
                 )
+              )}
+
+              {label === 'Google Drive' &&
+                showDriveConfirmation &&
+                !collapsed && (
+                  <div className="mx-2 mt-2 space-y-3 rounded-lg border
+                    border-zinc-800 bg-zinc-900 p-3">
+                    <div className="flex items-center gap-2">
+                      <HardDrive size={17} className="text-teal-300" />
+                      <p className="text-sm font-medium text-zinc-100">
+                        Connect Google Drive?
+                      </p>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-zinc-400">
+                      Authorize StudyQuest to access your Google Drive
+                      through a secure connection.
+                    </p>
+
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={driveConnecting}
+                        onClick={() => setShowDriveConfirmation(false)}
+                        className="rounded-md px-3 py-1.5 text-xs
+                          text-zinc-400 hover:bg-zinc-800
+                          hover:text-zinc-100 disabled:opacity-50"
+                      >
+                        Cancel
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={driveConnecting}
+                        onClick={() => void handleConnectGoogleDrive()}
+                        className="rounded-md bg-teal-600 px-3 py-1.5
+                          text-xs font-medium text-white
+                          hover:bg-teal-500 disabled:opacity-50"
+                      >
+                        {driveConnecting ? 'Connecting...' : 'Yes, connect'}
+                      </button>
+                    </div>
+                  </div>
               )}
 
               {label === 'Chat History' &&
