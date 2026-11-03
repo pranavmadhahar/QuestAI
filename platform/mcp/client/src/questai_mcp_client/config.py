@@ -103,22 +103,6 @@ SERVERS = {
             "GITHUB_PERSONAL_ACCESS_TOKEN": os.getenv("GITHUB_PERSONAL_ACCESS_TOKEN")
         }
     },
-    "google_drive": {
-        "transport": "stdio",
-        "command": "npx",
-        "args": [
-            "-y",
-            "@piotr-agier/google-drive-mcp",
-        ],
-        "env": {
-            "GOOGLE_DRIVE_OAUTH_CREDENTIALS": os.getenv(
-                "GOOGLE_DRIVE_OAUTH_CREDENTIALS"
-            ),
-            "GOOGLE_DRIVE_MCP_TOKEN_PATH": os.getenv(
-                "GOOGLE_DRIVE_MCP_TOKEN_PATH"
-            ),
-        },
-    },
     "sequential_thinking": {
         "transport": "stdio",
         "command": "npx",

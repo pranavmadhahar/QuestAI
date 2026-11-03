@@ -1,18 +1,76 @@
-
+from langchain.tools import ToolRuntime
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
-from workflows.graphs.googledrive_graph import create_googledrive_graph
+from workflows.llm import llm
+from langgraph.prebuilt import ToolNode
 
-googledrive_graph = create_googledrive_graph()
+from workflows.runtime_context import StudyQuestContext
+from core.mcp_oauth_flow import get_google_drive_tools
 
 
 @tool
-async def googledrive_tool(query: str) -> str:
-    """Search github for relevant repos."""
+async def googledrive_tool(
+    query: str,
+    runtime: ToolRuntime[StudyQuestContext],
+) -> str:
+    """
+    Search, retrieve, create, update, and manage files in the
+    user's connected Google Drive.
 
-    result = await googledrive_graph.ainvoke({
-        "query": query,
-        "messages": [HumanMessage(content=query)],
-    })
+    Use this tool whenever the user requests an action involving
+    their Google Drive.
+    """
 
-    return result["messages"][-1].content
+    user_id = runtime.context.user_id
+
+    if user_id is None:
+        return "Google Drive requires an authenticated user session."
+
+    # Retrieve tools authenticated for this particular user.
+    tools = await get_google_drive_tools(user_id)
+
+    if not tools:
+        return "No Google Drive tools are currently available."
+
+    # Bind the dynamically retrieved tools to the LLM.
+    llm_with_tools = llm.bind_tools(tools)
+
+    # ToolNode executes the selected MCP tools.
+    tool_node = ToolNode(tools)
+
+    messages = [
+        HumanMessage(content=query)
+    ]
+
+    # Execute the tool-calling loop.
+    for _ in range(8):
+
+        response = await llm_with_tools.ainvoke(messages)
+
+        messages.append(response)
+
+        # No more tool calls: return the final answer.
+        if not response.tool_calls:
+            content = response.content
+
+            if isinstance(content, str):
+                return content
+
+            if isinstance(content, list):
+                return "\n".join(
+                    block["text"]
+                    for block in content
+                    if isinstance(block, dict)
+                    and block.get("type") == "text"
+                )
+
+            return str(content)
+
+        # Execute the selected Google Drive operations.
+        result = await tool_node.ainvoke({
+            "messages": messages
+        })
+
+        messages.extend(result["messages"])
+
+    return "Google Drive operation exceeded the maximum tool execution steps."

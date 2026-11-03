@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from src.api.oauth_routes import router as oauth_router
 
 from tool_registry.all_tools import load_tools
 from core.checkpointer import get_checkpointer
@@ -44,8 +45,9 @@ async def lifespan(app: FastAPI):
     from tool_registry import tool_sets as sets
 
     print("Grouped tools:", {
+        "filesystem": len(sets.filesystem_tools),
         "github": len(sets.github_tools),
-        "google_drive": len(sets.google_drive_tools),
+        "youtube": len(sets.youtube_tools),
         "tavily": len(sets.tavily_tools),
         "arxiv": len(sets.arxiv_tools),
         "fetch": len(sets.fetch_tools),
@@ -63,30 +65,6 @@ async def lifespan(app: FastAPI):
         app.state.deep_agent = create_main_agent(checkpointer)
 
         yield
-
-
-
-# @asynccontextmanager
-# async def lifespan(app: FastAPI):
-#     await load_tools()
-
-#     # Import only after MCP tools have been loaded.
-#     from workflows.nodes.main_agent import create_main_agent
-#     from workflows.graphs.test_graph import create_test_graph
-
-#     async with get_checkpointer() as checkpointer:
-#         await checkpointer.setup()
-
-#         test_graph = create_test_graph(checkpointer=checkpointer)
-#         deep_agent = create_main_agent(checkpointer)
-
-#         app.state.deep_agent = deep_agent
-#         app.state.test_graph = test_graph
-
-#         yield
-
-
-
 
 app = FastAPI(lifespan=lifespan)
 
@@ -106,4 +84,9 @@ app.include_router(
     ai_service.router,
     prefix="/ai-service",
     tags=["ai-service"],
+)
+
+app.include_router(
+    oauth_router, 
+    prefix="/ai-service",
 )

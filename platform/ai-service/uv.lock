@@ -2575,10 +2575,12 @@ name = "questai-ai-service"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography" },
     { name = "deepagents" },
     { name = "dotenv" },
     { name = "fastapi" },
     { name = "langchain-huggingface" },
+    { name = "langchain-openai" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-postgres" },
     { name = "nest-asyncio" },
@@ -2596,10 +2598,12 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=50.0.2" },
     { name = "deepagents", specifier = ">=0.7.21" },
     { name = "dotenv", specifier = ">=0.9.9" },
     { name = "fastapi" },
     { name = "langchain-huggingface", specifier = ">=1.2.2" },
+    { name = "langchain-openai", specifier = ">=1.6.7" },
     { name = "langgraph", specifier = ">=1.2.12" },
     { name = "langgraph-checkpoint-postgres", specifier = ">=3.1.2" },
     { name = "nest-asyncio", specifier = ">=1.6.0" },
