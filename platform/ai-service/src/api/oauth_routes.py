@@ -1,0 +1,122 @@
+import os
+import secrets
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel
+
+from core.mcp_oauth_flow import (
+    start_google_drive_oauth,
+    complete_google_drive_oauth,
+    disconnect_google_drive,
+)
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
+
+router = APIRouter(prefix="/oauth", tags=["OAuth"])
+
+
+async def require_internal_service(
+    token: str | None = Header(
+        default=None,
+        alias="x-internal-service-token",
+    ),
+):
+    expected_token = os.getenv("INTERNAL_SERVICE_TOKEN")
+
+    if not expected_token:
+        raise HTTPException(
+            status_code=500,
+            detail="Internal service authentication is not configured.",
+        )
+
+    if not token or not secrets.compare_digest(token, expected_token):
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid internal service credentials.",
+        )
+
+
+class OAuthCallbackRequest(BaseModel):
+    code: str
+    state: str
+
+
+@router.post("/google-drive/start")
+async def start_google_drive_connection(
+    user_id: int = Header(alias="x-user-id"),
+    _: None = Depends(require_internal_service),
+):
+    if user_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid user ID.")
+
+    try:
+        return await start_google_drive_oauth(user_id)
+
+    except TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="Timed out starting Google Drive authorization.",
+        )
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to start Google Drive authorization.",
+        )
+
+
+@router.post("/google-drive/callback")
+async def google_drive_oauth_callback(
+    payload: OAuthCallbackRequest,
+    _: None = Depends(require_internal_service),
+):
+    try:
+        result = await complete_google_drive_oauth(
+            code=payload.code,
+            state=payload.state,
+        )
+
+        return {
+            **result,
+            "message": "Google Drive authorization completed.",
+        }
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
+
+    except TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="Google Drive authorization timed out.",
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to complete Google Drive authorization.",
+        )
+
+
+@router.delete("/google-drive")
+async def disconnect_google_drive_connection(
+    user_id: int = Header(alias="x-user-id"),
+    _: None = Depends(require_internal_service),
+):
+    if user_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid user ID.")
+
+    try:
+        return await disconnect_google_drive(user_id)
+
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to disconnect Google Drive.",
+        )
