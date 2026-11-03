@@ -1,22 +1,29 @@
 import "dotenv/config";
 
 import { createServer } from "node:http";
-import { WebSocketServer } from "ws";
+import { WebSocket, WebSocketServer } from "ws";
 
 import express from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
 
 import { startRagProgressConsumer } from "./messaging/rag-progress-consumer.js";
 import pool from "./config/database.js";
 import authRouter from "./auth/routes/authRoutes.js";
 import userRouter from "./auth/routes/userRoutes.js";
 import oauthRouter from "./auth/routes/oauthRoutes.js";
-import cookieParser from "cookie-parser";
-import cors from "cors";
 import domainRoutes from "./studyquest/api/domains/domainRoutes.js";
 import fileRoutes from "./studyquest/api/files/fileRoutes.js";
 import noteRoutes from "./studyquest/api/notes/noteRoutes.js";
 import serviceRoutes from "./studyquest/api/services/serviceRoutes.js";
 import { deleteUserStorage } from "./fileStorage.js";
+
+import googleDriveOAuthRoutes from "./studyquest/api/services/googleDriveOAuthRoutes.js";
+import {
+    addUserConnection,
+    removeUserConnection,
+    sendToUser,
+} from "./websocket.js";
 
 import {
     requestAiServiceStream,
@@ -26,8 +33,6 @@ import {
 const app = express();
 const httpServer = createServer(app);
 const wsServer = new WebSocketServer({ server: httpServer });
-
-const userConnections = new Map<number, Set<import("ws").WebSocket>>();
 
 const PORT = Number(process.env.PORT) || 4000;
 
@@ -51,6 +56,7 @@ app.use("/api/studyquest/domains", domainRoutes);
 app.use("/api/studyquest/files", fileRoutes);
 app.use("/api/studyquest/notes", noteRoutes);
 app.use("/api/studyquest/chat", serviceRoutes);
+app.use("/api/oauth", googleDriveOAuthRoutes);
 
 // Connect to PostgreSQL
 const connectDB = async () => {
@@ -196,14 +202,7 @@ wsServer.on("connection", async (ws, req) => {
     }
 
     if (userId !== null) {
-        let connections = userConnections.get(userId);
-
-        if (!connections) {
-            connections = new Set();
-            userConnections.set(userId, connections);
-        }
-
-        connections.add(ws);
+        addUserConnection(userId, ws);
     }
 
     console.log("WebSocket client connected");
@@ -235,7 +234,7 @@ wsServer.on("connection", async (ws, req) => {
                 return;
             }
         } catch {
-            if (ws.readyState !== ws.OPEN) return;
+            if (ws.readyState !== WebSocket.OPEN) return;
 
             ws.send(
                 JSON.stringify({
@@ -257,7 +256,7 @@ wsServer.on("connection", async (ws, req) => {
                 )
 
             ) {
-                if (ws.readyState !== ws.OPEN) return;
+                if (ws.readyState !== WebSocket.OPEN) return;
 
                 ws.send(
                     JSON.stringify({
@@ -292,7 +291,7 @@ wsServer.on("connection", async (ws, req) => {
                     conversationId,
                     userId,
                     (text) => {
-                        if (ws.readyState !== ws.OPEN) return;
+                        if (ws.readyState !== WebSocket.OPEN) return;
 
                         ws.send(
                             JSON.stringify({
@@ -312,8 +311,7 @@ wsServer.on("connection", async (ws, req) => {
                     );
                 }
 
-                if (ws.readyState !== ws.OPEN) return;
-
+                if (ws.readyState !== WebSocket.OPEN) return;
                 ws.send(
                     JSON.stringify({
                         type: "chat_response",
@@ -324,7 +322,7 @@ wsServer.on("connection", async (ws, req) => {
             } catch (error) {
                 console.error("AI streaming request failed:", error);
 
-                if (ws.readyState !== ws.OPEN) return;
+                if (ws.readyState !== WebSocket.OPEN) return;
 
                 ws.send(
                     JSON.stringify({
@@ -373,7 +371,7 @@ wsServer.on("connection", async (ws, req) => {
                         returned: result.session_id,
                     });
 
-                    if (ws.readyState !== ws.OPEN) return;
+                    if (ws.readyState !== WebSocket.OPEN) return;
 
                     ws.send(
                         JSON.stringify({
@@ -385,7 +383,7 @@ wsServer.on("connection", async (ws, req) => {
                     return;
                 }
 
-                if (ws.readyState !== ws.OPEN) return;
+                if (ws.readyState !== WebSocket.OPEN) return;
 
                 // Forward the validated AI service response
                 ws.send(
@@ -402,7 +400,7 @@ wsServer.on("connection", async (ws, req) => {
                     error,
                 );
 
-                if (ws.readyState !== ws.OPEN) return;
+                if (ws.readyState !== WebSocket.OPEN) return;
 
                 ws.send(
                     JSON.stringify({
@@ -415,7 +413,7 @@ wsServer.on("connection", async (ws, req) => {
 
         // Handle unsupported message types
         else {
-            if (ws.readyState !== ws.OPEN) return;
+            if (ws.readyState !== WebSocket.OPEN) return;
 
             ws.send(
                 JSON.stringify({
@@ -429,14 +427,7 @@ wsServer.on("connection", async (ws, req) => {
     ws.on("close", () => {
         if (userId === null) return;
 
-        const connections = userConnections.get(userId);
-        if (!connections) return;
-
-        connections.delete(ws);
-
-        if (connections.size === 0) {
-            userConnections.delete(userId);
-        }
+        removeUserConnection(userId, ws);
 
         console.log("WebSocket connection closed");
     });
@@ -577,10 +568,7 @@ connectDB().then(async () => {
     }, 15 * 60 * 1000);
 
     await startRagProgressConsumer((event) => {
-        const connections = userConnections.get(event.user_id);
-        if (!connections) return;
-
-        const payload = JSON.stringify({
+        sendToUser(event.user_id, {
             type: "rag_progress",
             data: {
                 file_id: event.file_id,
@@ -589,12 +577,6 @@ connectDB().then(async () => {
                 message: event.message,
             },
         });
-
-        for (const client of connections) {
-            if (client.readyState === client.OPEN) {
-                client.send(payload);
-            }
-        }
     });
 
     httpServer.listen(PORT, () => {

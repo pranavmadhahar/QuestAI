@@ -1,5 +1,6 @@
 
 import type { Request, Response } from "express";
+import { sendToUser } from "../../../websocket.js";
 import {
     getDomainFiles,
     uploadFile,
@@ -94,6 +95,16 @@ export async function uploadFileController(
 
         // Publish only after the file and its database metadata exist.
         await publishRagJob(file.id, file.storage_path, userId);
+
+        sendToUser(userId, {
+            type: "file_uploaded",
+            data: {
+                file_id: file.id,
+                file_name: req.file.originalname,
+                domain_id: domainId,
+                subdomain_id: subdomainId,
+            },
+        });
 
         return res.status(201).json({
             message: "File uploaded successfully",
