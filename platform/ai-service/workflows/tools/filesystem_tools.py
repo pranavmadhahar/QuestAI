@@ -57,8 +57,36 @@ get_notes_mcp_tool = filesystem_tool_by_name[
     "filesystem_get_notes"
 ]
 
+download_note_mcp_tool = filesystem_tool_by_name[
+    "filesystem_download_note"
+]
+
 delete_note_mcp_tool = filesystem_tool_by_name[
     "filesystem_delete_note"
+]
+
+upload_note_mcp_tool = filesystem_tool_by_name[
+    "filesystem_upload_note"
+]
+
+get_domain_files_mcp_tool = filesystem_tool_by_name[
+    "filesystem_get_domain_files"
+]
+
+get_domain_contents_mcp_tool = filesystem_tool_by_name[
+    "filesystem_get_domain_contents"
+]
+
+copy_file_to_domain_mcp_tool = filesystem_tool_by_name[
+    "filesystem_copy_file_to_domain"
+]
+
+upload_file_mcp_tool = filesystem_tool_by_name[
+    "filesystem_upload_file"
+]
+
+delete_file_mcp_tool = filesystem_tool_by_name[
+    "filesystem_delete_file"
 ]
 
 
@@ -316,6 +344,148 @@ async def delete_note(
         "note_id": note_id,
     })
 
+@tool
+async def upload_note(
+    note_id: int,
+    domain_name: str,
+    runtime: ToolRuntime[StudyQuestContext],
+    subdomain_name: str | None = None, 
+) -> dict:
+    """Upload a specific note into the authenticated user's domain."""
+
+    user_id = get_authenticated_user_id(runtime)
+
+    if user_id is None:
+        return {"error": "Authentication is required to manage notes."}
+
+    return await upload_note_mcp_tool.ainvoke({
+        "user_id": user_id,
+        "note_id": note_id,
+        "domain_name": domain_name,
+        "subdomain_name": subdomain_name
+    })
+
+
+@tool
+async def download_note(
+    note_id: int,
+    runtime: ToolRuntime[StudyQuestContext],
+) -> dict:
+    """Prepare a PDF download for a note belonging to the authenticated user."""
+
+    user_id = get_authenticated_user_id(runtime)
+
+    if user_id is None:
+        return {"error": "Authentication is required to download notes."}
+
+    return await download_note_mcp_tool.ainvoke({
+        "user_id": user_id,
+        "note_id": note_id,
+    })
+
+
+# Files
+@tool
+async def get_domain_files(
+    name: str,
+    runtime: ToolRuntime[StudyQuestContext],
+) -> dict:
+    """Get files inside a domain belonging to the authenticated user."""
+
+    user_id = get_authenticated_user_id(runtime)
+
+    if user_id is None:
+        return {"error": "Authentication is required to access files."}
+
+    return await get_domain_files_mcp_tool.ainvoke({
+        "user_id": user_id,
+        "name": name,
+    })
+
+
+@tool
+async def get_domain_contents(
+    name: str,
+    runtime: ToolRuntime[StudyQuestContext],
+) -> dict:
+    """Get domain, subdomains, and files for the authenticated user."""
+
+    user_id = get_authenticated_user_id(runtime)
+
+    if user_id is None:
+        return {"error": "Authentication is required to access files."}
+
+    return await get_domain_contents_mcp_tool.ainvoke({
+        "user_id": user_id,
+        "name": name,
+    })
+
+
+@tool
+async def copy_file_to_domain(
+    domain_name: str,
+    file_name: str,
+    runtime: ToolRuntime[StudyQuestContext],
+    new_name: str | None = None,
+) -> dict:
+    """Copy an existing file into a domain belonging to the authenticated user."""
+
+    user_id = get_authenticated_user_id(runtime)
+
+    if user_id is None:
+        return {"error": "Authentication is required to manage files."}
+
+    return await copy_file_to_domain_mcp_tool.ainvoke({
+        "user_id": user_id,
+        "domain_name": domain_name,
+        "file_name": file_name,
+        "new_name": new_name,
+    })
+
+
+@tool
+async def upload_file(
+    domain_name: str,
+    file_name: str,
+    runtime: ToolRuntime[StudyQuestContext],
+    new_name: str | None = None,
+    subdomain_name: str | None = None,
+) -> dict:
+    """Upload a local file into a domain or nested subdomain belonging to the authenticated user."""
+
+    user_id = get_authenticated_user_id(runtime)
+
+    if user_id is None:
+        return {"error": "Authentication is required to upload files."}
+
+    return await upload_file_mcp_tool.ainvoke({
+        "user_id": user_id,
+        "domain_name": domain_name,
+        "file_name": file_name,
+        "new_name": new_name,
+        "subdomain_name": subdomain_name,
+    })
+
+
+@tool
+async def delete_file(
+    name: str,
+    runtime: ToolRuntime[StudyQuestContext],
+) -> dict:
+    """Delete a file belonging to the authenticated user."""
+
+    user_id = get_authenticated_user_id(runtime)
+
+    if user_id is None:
+        return {"error": "Authentication is required to delete files."}
+
+    return await delete_file_mcp_tool.ainvoke({
+        "user_id": user_id,
+        "name": name,
+    })
+
+
+
 
 filesystem_wrapper_tools = [
     create_domain,
@@ -331,4 +501,11 @@ filesystem_wrapper_tools = [
     get_notes,
     get_note,
     delete_note,
+    upload_note,
+    download_note,
+    get_domain_files,
+    get_domain_contents,
+    copy_file_to_domain,
+    upload_file,
+    delete_file,
 ]
