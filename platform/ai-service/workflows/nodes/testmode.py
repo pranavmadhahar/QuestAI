@@ -1,7 +1,4 @@
 
-from dotenv import load_dotenv
-load_dotenv()
-
 from pydantic import BaseModel
 from workflows.llm import llm
 from langchain_core.prompts import ChatPromptTemplate

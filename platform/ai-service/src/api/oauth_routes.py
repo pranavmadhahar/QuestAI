@@ -1,10 +1,10 @@
-import os
+import logging
 import secrets
-from pathlib import Path
 
-from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
+
+from src.config.settings import INTERNAL_SERVICE_TOKEN
 
 from core.mcp_oauth_flow import (
     start_google_drive_oauth,
@@ -12,9 +12,7 @@ from core.mcp_oauth_flow import (
     disconnect_google_drive,
 )
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-load_dotenv(PROJECT_ROOT / ".env")
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/oauth", tags=["OAuth"])
 
@@ -25,7 +23,7 @@ async def require_internal_service(
         alias="x-internal-service-token",
     ),
 ):
-    expected_token = os.getenv("INTERNAL_SERVICE_TOKEN")
+    expected_token = INTERNAL_SERVICE_TOKEN
 
     if not expected_token:
         raise HTTPException(
@@ -66,6 +64,7 @@ async def start_google_drive_connection(
         raise HTTPException(status_code=400, detail=str(error))
 
     except Exception:
+        logger.exception("Failed to start Google Drive authorization")
         raise HTTPException(
             status_code=500,
             detail="Unable to start Google Drive authorization.",
@@ -98,6 +97,7 @@ async def google_drive_oauth_callback(
         )
 
     except Exception:
+        logger.exception("Failed to complete Google Drive authorization")
         raise HTTPException(
             status_code=500,
             detail="Unable to complete Google Drive authorization.",
@@ -116,6 +116,7 @@ async def disconnect_google_drive_connection(
         return await disconnect_google_drive(user_id)
 
     except Exception:
+        logger.exception("Failed to disconnect Google Drive")
         raise HTTPException(
             status_code=500,
             detail="Unable to disconnect Google Drive.",

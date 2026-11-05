@@ -1,5 +1,7 @@
 
+import logging
 import json
+
 
 from pydantic import BaseModel
 from workflows.llm import llm
@@ -8,6 +10,7 @@ from langchain_core.messages import SystemMessage, HumanMessage, ToolMessage
 from workflows.state import TestState
 from tool_registry.tool_sets import tavily_tools, arxiv_tools
 
+logger = logging.getLogger(__name__)
 
 DEFAULT_TEST_TYPE = "mcq"
 DEFAULT_QUESTION_COUNT = 5
@@ -38,13 +41,11 @@ def _serialize(value, limit=6000):
 async def _prepare_context(query: str):
     """Search with Tavily/arXiv and turn results into test-ready context."""
 
-    print("RECOVERY: Starting external research")
-    print("RECOVERY: Available tools:", [
-        tool.name for tool in research_tools
-    ])
+    logger.info("Starting external research for test recovery")
+    logger.debug("Available research tools: %s", [tool.name for tool in research_tools])
 
     if not research_tools:
-        print("RECOVERY ERROR: No Tavily/arXiv tools registered")
+        logger.warning("No Tavily/arXiv tools registered for research recovery")
         return [], []
 
     messages = [
@@ -66,22 +67,22 @@ material. Do not generate test questions.
     research_results = []
 
     for round_number in range(MAX_RESEARCH_ROUNDS):
-        print(f"RECOVERY: Research round {round_number + 1}")
+        logger.debug("Research round %d", round_number + 1)
 
-        response = llm.bind_tools(research_tools).invoke(messages)
+        response = await llm.bind_tools(research_tools).ainvoke(messages)
         messages.append(response)
 
         if not response.tool_calls:
-            print("RECOVERY: Model returned no tool calls")
+            logger.debug("Research model returned no tool calls")
             break
 
         for call in response.tool_calls:
             tool = research_tools_by_name.get(call["name"])
 
-            print("RECOVERY: Requested tool:", call["name"])
+            logger.debug("Research model requested tool: %s", call["name"])
 
             if tool is None:
-                print("RECOVERY ERROR: Tool not found:", call["name"])
+                logger.warning("Requested research tool is unavailable: %s", call["name"])
                 messages.append(
                     ToolMessage(
                         content=f"Tool {call['name']} is unavailable.",
@@ -94,10 +95,7 @@ material. Do not generate test questions.
                 result = await tool.ainvoke(call["args"])
                 result_text = _serialize(result)
 
-                print(
-                    f"RECOVERY: {tool.name} returned "
-                    f"{len(result_text)} characters"
-                )
+                logger.debug("%s returned %d characters", tool.name, len(result_text))
 
                 research_results.append({
                     "tool": tool.name,
@@ -111,31 +109,27 @@ material. Do not generate test questions.
                     )
                 )
 
-            except Exception as exc:
-                print(
-                    f"RECOVERY ERROR: {tool.name} failed: "
-                    f"{type(exc).__name__}: {exc}"
-                )
+            except Exception:
+                logger.exception("Research tool %s failed", tool.name)
 
                 messages.append(
                     ToolMessage(
                         content=(
-                            f"Tool failed: {type(exc).__name__}: {exc}"
+                            "The research tool encountered an error. "
+                            "Try another available research tool or continue "
+                            "without this result."
                         ),
                         tool_call_id=call["id"],
                     )
                 )
 
-    print(
-        "RECOVERY: Successful tool results:",
-        len(research_results),
-    )
+    logger.info("Successful research tool results: %d", len(research_results))
 
     if not research_results:
-        print("RECOVERY ERROR: No successful research results")
+        logger.warning("No successful external research results")
         return [], []
 
-    prepared = context_llm.invoke([
+    prepared = await context_llm.ainvoke([
         SystemMessage(content="""
 Create concise, accurate study context from the research results.
 Return a list of useful factual passages that can support test
@@ -152,7 +146,7 @@ return an empty context list.
 
     context = prepared.context
 
-    print("RECOVERY: Prepared context passages:", len(context))
+    logger.info("Prepared %d research context passages", len(context))
 
     sources = [
         {

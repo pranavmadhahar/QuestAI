@@ -1,5 +1,3 @@
-from dotenv import load_dotenv
-load_dotenv()
 
 from main_agent import create_main_agent
 

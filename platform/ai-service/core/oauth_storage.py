@@ -1,30 +1,20 @@
 
 import json
-import os
-from pathlib import Path
+from types import SimpleNamespace
 
 import psycopg
 from cryptography.fernet import Fernet
-from types import SimpleNamespace
-from dotenv import load_dotenv
 from mcp.shared.auth import OAuthToken, OAuthClientInformationFull
 
-from core.checkpointer import DB_URI
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-load_dotenv(PROJECT_ROOT / ".env")
+from src.config.settings import DATABASE_URL, MCP_OAUTH_ENCRYPTION_KEY
 
 
 # Encryption
-
 def get_fernet():
-    encryption_key = os.getenv("MCP_OAUTH_ENCRYPTION_KEY")
-
-    if not encryption_key:
+    if not MCP_OAUTH_ENCRYPTION_KEY:
         raise RuntimeError("MCP_OAUTH_ENCRYPTION_KEY is not configured.")
 
-    return Fernet(encryption_key.encode())
+    return Fernet(MCP_OAUTH_ENCRYPTION_KEY.encode())
 
 
 def encrypt_data(data) -> bytes:
@@ -40,7 +30,7 @@ def decrypt_data(encrypted_data: bytes) -> dict:
 # OAuth tokens
 
 async def get_tokens(user_id: int, server_key: str) -> OAuthToken | None:
-    async with await psycopg.AsyncConnection.connect(DB_URI) as conn:
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         async with conn.cursor() as cur:
             await cur.execute(
                 """
@@ -65,7 +55,7 @@ async def set_tokens(
 ) -> None:
     encrypted = encrypt_data(tokens)
 
-    async with await psycopg.AsyncConnection.connect(DB_URI) as conn:
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         await conn.execute(
             """
             INSERT INTO common.mcp_oauth_credentials
@@ -86,7 +76,7 @@ async def get_client_info(
     user_id: int,
     server_key: str,
 ) -> OAuthClientInformationFull | None:
-    async with await psycopg.AsyncConnection.connect(DB_URI) as conn:
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         async with conn.cursor() as cur:
             await cur.execute(
                 """
@@ -113,7 +103,7 @@ async def set_client_info(
 ) -> None:
     encrypted = encrypt_data(client_info)
 
-    async with await psycopg.AsyncConnection.connect(DB_URI) as conn:
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         await conn.execute(
             """
             INSERT INTO common.mcp_oauth_credentials
@@ -131,7 +121,7 @@ async def set_client_info(
 # Delete credentials
 
 async def delete_credentials(user_id: int, server_key: str) -> None:
-    async with await psycopg.AsyncConnection.connect(DB_URI) as conn:
+    async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         await conn.execute(
             """
             DELETE FROM common.mcp_oauth_credentials

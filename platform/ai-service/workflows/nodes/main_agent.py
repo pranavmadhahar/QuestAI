@@ -1,6 +1,7 @@
 
-from dotenv import load_dotenv
-load_dotenv()
+import logging
+
+logger = logging.getLogger(__name__)
 
 import re
 import json
@@ -154,14 +155,16 @@ def create_main_agent(checkpointer=None):
         + [googledrive_tool]
     )
 
-    print("\n=== MAIN AGENT TOOLS ===")
-    for tool in tools:
-        print(tool.name)
+    logger.info("Main agent tools: %s", [tool.name for tool in tools])
 
-    print("\n=== SUBDOMAIN WRAPPERS ===")
-    for tool in filesystem_wrapper_tools:
-        if "subdomain" in tool.name:
-            print(tool.name)
+    logger.info(
+        "Subdomain wrapper tools: %s",
+        [
+            tool.name
+            for tool in filesystem_wrapper_tools
+            if "subdomain" in tool.name
+        ],
+    )
 
     deep_agent = create_deep_agent(
         model=llm,

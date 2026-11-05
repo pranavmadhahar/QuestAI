@@ -1,7 +1,13 @@
 import json
 import logging
 
-from fastapi import APIRouter, Request
+from fastapi import (
+    APIRouter,
+    Request,
+    Depends,
+    Header,
+    HTTPException,
+)
 from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 from pydantic import BaseModel
@@ -16,6 +22,8 @@ from src.models.schemas import (
     TestResultsData,
     ChatRequest,
 )
+
+from .oauth_routes import require_internal_service
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +47,6 @@ async def chat(
     from workflows.nodes.main_agent import invoke_deep_agent
 
     deep_agent = request.app.state.deep_agent
-    test_graph = request.app.state.test_graph
 
     # Step 1: Ask the Main Agent to handle the user's request.
     response = await invoke_deep_agent(
@@ -96,6 +103,8 @@ async def chat(
     # Step 3: Start the Test Graph using its persistent session ID.
     session_id = tool_result["session_id"]
 
+    test_graph = request.app.state.test_graph
+
     result = await test_graph.ainvoke(
         {
             "query": tool_result["query"],
@@ -113,9 +122,9 @@ async def chat(
     recovery_notice = result.get("recovery_notice")
     context_origin = result.get("context_origin")
 
-    print("TEST GRAPH STATUS:", result.get("status"))
-    print("TEST GRAPH CONTEXT ORIGIN:", context_origin)
-    print("TEST GRAPH RECOVERY NOTICE:", recovery_notice)
+    logger.info("Test graph status: %s", result.get("status"))
+    logger.info("Test graph recovery notice: %s", recovery_notice)
+    logger.info("Test graph context origin: %s", context_origin)
 
     # Step 5: Return the first question if the graph interrupted
     # to wait for the user's answer.
@@ -214,7 +223,6 @@ async def chat_stream(
     from workflows.nodes.main_agent import stream_deep_agent
 
     deep_agent = request.app.state.deep_agent
-    test_graph = request.app.state.test_graph
 
     async def generate():
         try:
@@ -286,6 +294,8 @@ async def chat_stream(
                 # A test was requested: continue through the existing
                 # Test Graph instead of returning a normal chat response.
                 session_id = tool_result["session_id"]
+
+                test_graph = request.app.state.test_graph
 
                 result = await test_graph.ainvoke(
                     {
@@ -407,24 +417,60 @@ async def submit_test_answer(
     req: TestAnswerRequest,
     request: Request,
     conversation_id: str,
+    user_id: int = Header(alias="x-user-id"),
+    _: None = Depends(require_internal_service),
 ):
-    test_graph = request.app.state.test_graph
+    if user_id <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid user ID.",
+        )
 
-    # Resume the existing graph; do not create a new session.
-    result = await test_graph.ainvoke(
-        Command(resume=req.answer),
-        config={
-            "configurable": {
-                "thread_id": session_id,
-            }
-        },
+    config = {
+        "configurable": {
+            "thread_id": session_id,
+        }
+    }
+
+    test_graph = request.app.state.test_graph
+    # Retrieve the existing test checkpoint.
+    snapshot = await test_graph.aget_state(config)
+
+    if not snapshot.values:
+        raise HTTPException(
+            status_code=404,
+            detail="Test session not found.",
+        )
+
+    # Verify that the authenticated user owns this test.
+    if snapshot.values.get("user_id") != user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access this test.",
+        )
+
+    # Verify that the graph is waiting for an answer.
+    has_pending_interrupt = any(
+        task.interrupts
+        for task in snapshot.tasks
     )
 
-    # Recovery metadata should persist in the graph's state.
+    if not has_pending_interrupt:
+        raise HTTPException(
+            status_code=409,
+            detail="Test is not waiting for an answer.",
+        )
+
+    # Resume only after all validation checks pass.
+    result = await test_graph.ainvoke(
+        Command(resume=req.answer),
+        config=config,
+    )
+
+    # Keep your existing response-building logic below.
     recovery_notice = result.get("recovery_notice")
     context_origin = result.get("context_origin")
 
-    # Return the next question if the test is still in progress.
     interrupts = result.get("__interrupt__", [])
 
     if interrupts:
@@ -451,7 +497,6 @@ async def submit_test_answer(
             ),
         )
 
-    # The test has finished; return its results.
     return AIServiceResponse(
         type="test",
         status="completed",

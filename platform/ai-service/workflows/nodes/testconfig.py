@@ -1,7 +1,4 @@
 
-from dotenv import load_dotenv
-load_dotenv()
-
 from workflows.llm import llm
 from pydantic import BaseModel
 from typing import Literal

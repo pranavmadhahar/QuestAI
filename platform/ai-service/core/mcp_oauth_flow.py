@@ -1,5 +1,4 @@
 import asyncio
-import os
 import time
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlparse
@@ -12,6 +11,11 @@ from core.oauth_storage import (
     create_oauth_storage,
     delete_credentials,
     get_tokens,
+)
+
+from src.config.settings import (
+    GOOGLE_DRIVE_MCP_URL,
+    MCP_OAUTH_CALLBACK_URL,
 )
 
 
@@ -40,23 +44,31 @@ class PendingOAuthFlow:
     created_at: float
     task: asyncio.Task | None = None
 
+async def _cancel_oauth_task(task: asyncio.Task | None):
+    if task is None:
+        return
+
+    if not task.done():
+        task.cancel()
+
+    try:
+        await task
+    except (asyncio.CancelledError, Exception):
+        pass
+
 
 def get_google_drive_mcp_url():
-    url = os.getenv("GOOGLE_DRIVE_MCP_URL")
-
-    if not url:
+    if not GOOGLE_DRIVE_MCP_URL:
         raise RuntimeError("GOOGLE_DRIVE_MCP_URL is not configured.")
 
-    return url.rstrip("/")
+    return GOOGLE_DRIVE_MCP_URL.rstrip("/")
 
 
 def get_mcp_callback_url():
-    url = os.getenv("MCP_OAUTH_CALLBACK_URL")
-
-    if not url:
+    if not MCP_OAUTH_CALLBACK_URL:
         raise RuntimeError("MCP_OAUTH_CALLBACK_URL is not configured.")
 
-    return url
+    return MCP_OAUTH_CALLBACK_URL
 
 
 def create_oauth_metadata():
@@ -85,8 +97,7 @@ async def _cleanup_expired_flows():
                 expired.append(pending_flows.pop(state))
 
     for flow in expired:
-        if flow.task and not flow.task.done():
-            flow.task.cancel()
+        await _cancel_oauth_task(flow.task)
 
 
 async def _remove_flows_for_callback(callback_future):
@@ -181,17 +192,8 @@ async def start_google_drive_oauth(user_id: int):
             "authorization_url": authorization_url_future.result(),
         }
 
-    except Exception:
-        if not oauth_task.done():
-            oauth_task.cancel()
-
-            try:
-                await oauth_task
-            except asyncio.CancelledError:
-                pass
-            except Exception:
-                pass
-
+    except BaseException:
+        await _cancel_oauth_task(oauth_task)
         await _remove_flows_for_callback(callback_future)
         raise
 
@@ -209,8 +211,7 @@ async def complete_google_drive_oauth(code: str, state: str):
     if time.monotonic() - flow.created_at > PENDING_FLOW_MAX_AGE:
         await _remove_flow(state)
 
-        if flow.task and not flow.task.done():
-            flow.task.cancel()
+        await _cancel_oauth_task(flow.task)
 
         raise ValueError("OAuth authorization flow has expired.")
 
@@ -286,8 +287,7 @@ async def disconnect_google_drive(user_id: int):
                 )
 
     for flow in states_to_remove:
-        if flow.task and not flow.task.done():
-            flow.task.cancel()
+        await _cancel_oauth_task(flow.task)
 
     await delete_credentials(user_id, SERVER_KEY)
 

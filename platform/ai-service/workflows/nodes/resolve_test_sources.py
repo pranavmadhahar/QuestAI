@@ -1,12 +1,9 @@
 from typing import Literal
 
-from dotenv import load_dotenv
-load_dotenv()
-
 from workflows.llm import llm
 from pydantic import BaseModel, Field
 
-from core.database import conn
+from core.database import pool
 from workflows.state import TestState
 
 
@@ -26,31 +23,31 @@ def resolve_test_sources(state: TestState):
     # Guests have no user-owned uploaded-file inventory.
     if user_id is None:
         return {"allowed_file_ids": [], "status": "insufficient_context"}
-
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            SELECT
-                f.id AS file_id,
-                f.name AS file_name,
-                f.domain_id,
-                d.name AS domain_name,
-                f.subdomain_id,
-                s.name AS subdomain_name,
-                s.parent_id
-            FROM studyquest.files f
-            JOIN studyquest.domains d
-                ON d.id = f.domain_id
-                AND d.user_id = f.user_id
-            LEFT JOIN studyquest.subdomains s
-                ON s.id = f.subdomain_id
-                AND s.user_id = f.user_id
-            WHERE f.user_id = %s
-            ORDER BY d.name, s.name NULLS FIRST, f.name
-            """,
-            (user_id,),
-        )
-        rows = cur.fetchall()
+    with pool.connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    f.id AS file_id,
+                    f.name AS file_name,
+                    f.domain_id,
+                    d.name AS domain_name,
+                    f.subdomain_id,
+                    s.name AS subdomain_name,
+                    s.parent_id
+                FROM studyquest.files f
+                JOIN studyquest.domains d
+                    ON d.id = f.domain_id
+                    AND d.user_id = f.user_id
+                LEFT JOIN studyquest.subdomains s
+                    ON s.id = f.subdomain_id
+                    AND s.user_id = f.user_id
+                WHERE f.user_id = %s
+                ORDER BY d.name, s.name NULLS FIRST, f.name
+                """,
+                (user_id,),
+            )
+            rows = cur.fetchall()
 
     inventory = [
         {

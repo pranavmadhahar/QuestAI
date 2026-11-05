@@ -1,7 +1,4 @@
 
-from dotenv import load_dotenv
-load_dotenv()
-
 from workflows.llm import llm
 from workflows.state import MCPState
 from tool_registry.tool_sets import youtube_tools

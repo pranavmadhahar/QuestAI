@@ -10,73 +10,82 @@ Responsibilities:
 - Configure middleware
 - Register API routers
 """
+import logging
+
+from fastapi.responses import JSONResponse
+from openai import RateLimitError
 
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
-from src.api.oauth_routes import router as oauth_router
 
-from tool_registry.all_tools import load_tools
 from core.checkpointer import get_checkpointer
+from core.database import open_pool, close_pool
 
+from src.api.oauth_routes import router as oauth_router
 from src.api import health, ai_service
 
+from tool_registry.all_tools import load_tools
 
-import sys
-import tool_registry.all_tools as all_tools
 
+logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    print(
-        "Tool registry imported before lifespan:",
-        "tool_registry.tool_sets" in sys.modules,
-    )
+    try:
+        open_pool()
+        await load_tools()
 
-    await load_tools()
+        from workflows.nodes.main_agent import create_main_agent
+        from workflows.graphs.test_graph import create_test_graph
 
-    print("Registry tools:", len(all_tools.tools))
-    print(
-        "tool_sets already imported:",
-        "tool_registry.tool_sets" in sys.modules,
-    )
+        async with get_checkpointer() as checkpointer:
+            await checkpointer.setup()
 
-    from tool_registry import tool_sets as sets
+            app.state.test_graph = create_test_graph(
+                checkpointer=checkpointer
+            )
+            app.state.deep_agent = create_main_agent(checkpointer)
 
-    print("Grouped tools:", {
-        "filesystem": len(sets.filesystem_tools),
-        "github": len(sets.github_tools),
-        "youtube": len(sets.youtube_tools),
-        "tavily": len(sets.tavily_tools),
-        "arxiv": len(sets.arxiv_tools),
-        "fetch": len(sets.fetch_tools),
-    })
+            yield
 
-    from workflows.nodes.main_agent import create_main_agent
-    from workflows.graphs.test_graph import create_test_graph
+    finally:
+        close_pool()
 
-    async with get_checkpointer() as checkpointer:
-        await checkpointer.setup()
-
-        app.state.test_graph = create_test_graph(
-            checkpointer=checkpointer
-        )
-        app.state.deep_agent = create_main_agent(checkpointer)
-
-        yield
 
 app = FastAPI(lifespan=lifespan)
 
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@app.exception_handler(RateLimitError)
+async def handle_rate_limit(request, exc):
+    logger.warning(
+        "OpenAI rate limit or quota error on %s",
+        request.url.path,
+    )
 
+    return JSONResponse(
+        status_code=503,
+        content={
+            "code": "AI_PROVIDER_UNAVAILABLE",
+            "message": "AI service is temporarily unavailable. Please try again later.",
+        },
+    )
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request, exc):
+    logger.exception(
+        "Unhandled error on %s",
+        request.url.path,
+    )
+
+    return JSONResponse(
+        status_code=500,
+        content={
+            "code": "INTERNAL_SERVER_ERROR",
+            "message": "Something went wrong. Please try again later.",
+        },
+    )
 
 app.include_router(health.router)
 
