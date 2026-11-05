@@ -1,30 +1,24 @@
 
 from __future__ import annotations
 
-import os
 import httpx
-from dotenv import load_dotenv
 
-load_dotenv()
-
-BACKEND_URL = "http://localhost:4000"
-INTERNAL_SERVICE_TOKEN = os.getenv("INTERNAL_SERVICE_TOKEN")
-
+from ..helper import BACKEND_URL, get_internal_service_headers
 
 
 async def create_domain(user_id: int, name: str) -> dict:
     """Create a new StudyQuest domain."""
 
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
+    try:
+        headers = get_internal_service_headers(user_id)
+    except RuntimeError as error:
+        return {"error": str(error)}
+
     try:
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{BACKEND_URL}/api/studyquest/domains",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
                 json={"name": name},
             )
 
@@ -37,16 +31,16 @@ async def create_domain(user_id: int, name: str) -> dict:
 async def create_subdomain(user_id: int, name: str, domain_id: int, parent_id: int | None = None, ) -> dict:
     """Create a new StudyQuest subdomain."""
 
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
+    try:
+        headers = get_internal_service_headers(user_id)
+    except RuntimeError as error:
+        return {"error": str(error)}
+
     try:
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{BACKEND_URL}/api/studyquest/domains/{domain_id}/subdomains",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
                 json={
                     "name": name,
                     "parentId": parent_id,
@@ -63,17 +57,16 @@ async def create_subdomain(user_id: int, name: str, domain_id: int, parent_id: i
 async def get_domains(user_id: int) -> dict:
     """Get domains belonging to a user."""
 
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
+    try:
+        headers = get_internal_service_headers(user_id)
+    except RuntimeError as error:
+        return {"error": str(error)}
 
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{BACKEND_URL}/api/studyquest/domains",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
             )
 
         response.raise_for_status()
@@ -90,13 +83,12 @@ async def update_domain(
 ) -> dict:
     """Update a domain belonging to a user."""
 
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
-
     domains_response = await get_domains(user_id)
 
     if "error" in domains_response:
         return domains_response
+
+    headers = get_internal_service_headers(user_id)
 
     domain_id = next(
         (
@@ -114,10 +106,7 @@ async def update_domain(
         async with httpx.AsyncClient() as client:
             response = await client.patch(
                 f"{BACKEND_URL}/api/studyquest/domains/{domain_id}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
                 json={"name": new_name},
             )
 
@@ -131,13 +120,12 @@ async def update_domain(
 async def delete_domain(user_id: int, name: str) -> dict:
     """Delete a domain belonging to a user."""
 
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
-
     domains_response = await get_domains(user_id)
 
     if "error" in domains_response:
         return domains_response
+
+    headers = get_internal_service_headers(user_id)
 
     domain_id = next(
         (
@@ -155,10 +143,7 @@ async def delete_domain(user_id: int, name: str) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.delete(
                 f"{BACKEND_URL}/api/studyquest/domains/{domain_id}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
             )
 
         response.raise_for_status()
@@ -170,17 +155,17 @@ async def delete_domain(user_id: int, name: str) -> dict:
 
 async def get_domain_tree(user_id: int) -> dict:
     """Get a user's domains, nested subdomains, and files."""
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
+
+    try:
+        headers = get_internal_service_headers(user_id)
+    except RuntimeError as error:
+        return {"error": str(error)}
 
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{BACKEND_URL}/api/studyquest/domains/tree",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
             )
 
         response.raise_for_status()
@@ -198,13 +183,12 @@ async def update_subdomain(
 ) -> dict:
     """Rename a subdomain belonging to a user."""
 
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
-
     tree_response = await get_domain_tree(user_id)
 
     if "error" in tree_response:
         return tree_response
+
+    headers = get_internal_service_headers(user_id)
 
     domain = next(
         (
@@ -241,10 +225,7 @@ async def update_subdomain(
             response = await client.patch(
                 f"{BACKEND_URL}/api/studyquest/domains/"
                 f"{domain['id']}/subdomains/{subdomain['id']}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
                 json={"name": new_name},
             )
 
@@ -269,13 +250,12 @@ async def delete_subdomain(
 ) -> dict:
     """Delete a subdomain belonging to a user."""
 
-    if not INTERNAL_SERVICE_TOKEN:
-        return {"error": "INTERNAL_SERVICE_TOKEN is not configured"}
-
     tree_response = await get_domain_tree(user_id)
 
     if "error" in tree_response:
         return tree_response
+
+    headers = get_internal_service_headers(user_id)
 
     domain = next(
         (
@@ -312,10 +292,7 @@ async def delete_subdomain(
             response = await client.delete(
                 f"{BACKEND_URL}/api/studyquest/domains/"
                 f"{domain['id']}/subdomains/{subdomain['id']}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=headers,
             )
 
         response.raise_for_status()

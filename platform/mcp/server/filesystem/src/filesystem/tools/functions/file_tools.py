@@ -3,16 +3,15 @@ from __future__ import annotations
 import os
 import httpx
 import mimetypes
-from dotenv import load_dotenv
-
-load_dotenv()
 
 from . import domain_tools
-from ..helper import resolve_source, find_studyquest_file, get_internal_service_headers
-
-
-BACKEND_URL = "http://localhost:4000"
-INTERNAL_SERVICE_TOKEN = os.getenv("INTERNAL_SERVICE_TOKEN")
+from ..helper import (
+    BACKEND_URL,
+    resolve_source,
+    find_studyquest_file,
+    get_internal_service_headers,
+    resolve_upload_destination,
+)
 
 
 # Get all files inside a domain
@@ -20,7 +19,12 @@ async def get_domain_files(user_id: int, name: str) -> dict:
     """Get all files inside a domain."""
 
     try:
-        domains = await domain_tools.get_domains(user_id)
+        domains_response = await domain_tools.get_domains(user_id)
+
+        if "error" in domains_response:
+            return domains_response
+
+        domains = domains_response.get("domains", [])
 
         domain_id = None
 
@@ -37,10 +41,7 @@ async def get_domain_files(user_id: int, name: str) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{BACKEND_URL}/api/studyquest/files",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
                 params={"domainId": domain_id},
             )
 
@@ -52,6 +53,8 @@ async def get_domain_files(user_id: int, name: str) -> dict:
         return {
             "error": str(error)
         }
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 
 # Get domain contents
@@ -59,7 +62,12 @@ async def get_domain_contents(user_id: int, name: str) -> dict:
     """Get domain, subdomains, and files."""
 
     try:
-        domains = await domain_tools.get_domains(user_id)
+        domains_response = await domain_tools.get_domains(user_id)
+
+        if "error" in domains_response:
+            return domains_response
+
+        domains = domains_response.get("domains", [])
 
         domain_id = None
 
@@ -76,10 +84,7 @@ async def get_domain_contents(user_id: int, name: str) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{BACKEND_URL}/api/studyquest/files/contents",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
                 params={"domainId": domain_id},
             )
 
@@ -91,7 +96,8 @@ async def get_domain_contents(user_id: int, name: str) -> dict:
         return {
             "error": str(error)
         }
-
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 # Copy an existing file into another domain
 async def copy_file_to_domain(
@@ -105,7 +111,12 @@ async def copy_file_to_domain(
     try:
         source = await resolve_source(file_name, user_id)
 
-        domains = await domain_tools.get_domains(user_id)
+        domains_response = await domain_tools.get_domains(user_id)
+
+        if "error" in domains_response:
+            return domains_response
+
+        domains = domains_response.get("domains", [])
 
         domain_id = None
 
@@ -127,10 +138,7 @@ async def copy_file_to_domain(
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{BACKEND_URL}/api/studyquest/files/copy",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
                 json={
                     "domainId": domain_id,
                     "sourcePath": source_path,
@@ -152,9 +160,8 @@ async def copy_file_to_domain(
         return {
             "error": str(error)
         }
-
-
-
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 # Upload a local file into a domain
 async def upload_file(
@@ -242,8 +249,6 @@ async def upload_file(
         return {"error": str(error)}
 
 
-
-
 # Delete a file
 async def delete_file(user_id: int, name: str) -> dict:
     """Delete a file from StudyQuest."""
@@ -261,10 +266,7 @@ async def delete_file(user_id: int, name: str) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.delete(
                 f"{BACKEND_URL}/api/studyquest/files/{file_id}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
             )
 
         response.raise_for_status()
@@ -275,7 +277,8 @@ async def delete_file(user_id: int, name: str) -> dict:
         return {
             "error": str(error)
         }
-
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 
 def find_subdomain(subdomains: list, name: str) -> dict | None:

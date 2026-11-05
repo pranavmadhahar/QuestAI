@@ -1,42 +1,70 @@
 from pathlib import Path
 from dotenv import load_dotenv
 import os
+from urllib.parse import quote
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 
+SERVER_DIR = BASE_DIR / "server"
+
+MATH_DIR = SERVER_DIR / "math"
+FILESYSTEM_DIR = SERVER_DIR / "filesystem"
+KNOWLEDGEGRAPH_DIR = SERVER_DIR / "knowledgegraph"
+
 load_dotenv(BASE_DIR / ".env")
 
+db_user = os.getenv("DB_USER")
+db_password = os.getenv("DB_PASSWORD")
+db_host = os.getenv("DB_HOST")
+db_port = os.getenv("DB_PORT")
+db_name = os.getenv("DB_NAME")
+
+required_db_settings = {
+    "DB_USER": db_user,
+    "DB_PASSWORD": db_password,
+    "DB_HOST": db_host,
+    "DB_PORT": db_port,
+    "DB_NAME": db_name,
+}
+
+missing_settings = [
+    name for name, value in required_db_settings.items()
+    if not value
+]
+
+if missing_settings:
+    raise RuntimeError(
+        f"Missing database configuration: {', '.join(missing_settings)}"
+    )
+
 DB_URI = (
-    f"postgresql://{os.getenv('DB_USER')}:{os.getenv('DB_PASSWORD')}"
-    f"@{os.getenv('DB_HOST')}:{os.getenv('DB_PORT')}/{os.getenv('DB_NAME')}"
+    f"postgresql://{quote(db_user, safe='')}:{quote(db_password, safe='')}"
+    f"@{db_host}:{db_port}/{quote(db_name, safe='')}"
 )
 
-
-print("TAVILY KEY LOADED:", bool(os.getenv("TAVILY_API_KEY")))
-print("TAVILY DEFAULTS:", os.getenv("DEFAULT_PARAMETERS"))
 
 SERVERS = {
     "math": {
         "transport": "stdio",
-        "command": "/home/pranav/Den/QuestAI/platform/mcp/venv/bin/uv",
+        "command": "uv",
         "args": [
             "run",
             "fastmcp",
             "run",
             "src/questai_math_mcp_server/main.py",
         ],
-        "cwd": "/home/pranav/Den/QuestAI/platform/mcp/server/math",
+        "cwd": str(MATH_DIR),
     },
     "filesystem": {
         "transport": "stdio",
-        "command": "/home/pranav/Den/QuestAI/platform/mcp/venv/bin/uv",
+        "command": "uv",
         "args": [
             "run",
             "python",
             "-m",
             "filesystem.main"
         ],
-        "cwd": "/home/pranav/Den/QuestAI/platform/mcp/server/filesystem"
+        "cwd": str(FILESYSTEM_DIR),
     },
     "fetch": {
         "transport": "stdio",
@@ -47,7 +75,7 @@ SERVERS = {
         "transport": "stdio",
         "command": "node",
         "args": [
-            "/home/pranav/Den/QuestAI/platform/mcp/server/knowledgegraph/dist/index.js"
+            str(KNOWLEDGEGRAPH_DIR / "dist" / "index.js")
         ],
         "env": {
             "KNOWLEDGEGRAPH_STORAGE_TYPE": "postgresql",
@@ -60,17 +88,12 @@ SERVERS = {
         "args": ["arxiv-mcp-server"],
     },
     "tavily": {
-        "transport": "stdio",
-        "command": "npx",
-        "args": [
-            "-y",
-            "tavily-mcp@latest"
-        ],
-        "env": {
-            "TAVILY_API_KEY": os.getenv("TAVILY_API_KEY"),
-            "DEFAULT_PARAMETERS": os.getenv("DEFAULT_PARAMETERS"),
-            "NODE_OPTIONS": f"--require={BASE_DIR}/client/scripts/force-ipv4.cjs"
-        }
+        "transport": "streamable_http",
+        "url": "https://mcp.tavily.com/mcp/",
+        "headers": {
+            "Authorization": f"Bearer {os.getenv('TAVILY_API_KEY')}",
+            "DEFAULT_PARAMETERS": os.getenv("DEFAULT_PARAMETERS", "{}"),
+        },
     },
     "wikipedia": {
         "transport": "stdio",
@@ -89,19 +112,11 @@ SERVERS = {
         }
     },
     "github": {
-        "transport": "stdio",
-        "command": "docker",
-        "args": [
-            "run",
-            "-i",
-            "--rm",
-            "-e",
-            "GITHUB_PERSONAL_ACCESS_TOKEN",
-            "ghcr.io/github/github-mcp-server"
-        ],
-        "env": {
-            "GITHUB_PERSONAL_ACCESS_TOKEN": os.getenv("GITHUB_PERSONAL_ACCESS_TOKEN")
-        }
+        "transport": "streamable_http",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "headers": {
+            "Authorization": f"Bearer {os.getenv('GITHUB_PERSONAL_ACCESS_TOKEN')}",
+        },
     },
     "sequential_thinking": {
         "transport": "stdio",

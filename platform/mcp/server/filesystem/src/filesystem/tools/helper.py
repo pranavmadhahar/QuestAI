@@ -1,21 +1,36 @@
 import os
-from dotenv import load_dotenv
-
-load_dotenv()
 from pathlib import Path
 
 import httpx
+from dotenv import load_dotenv
 
-from .functions import domain_tools
+MCP_DIR = Path(__file__).resolve().parents[5]
 
+load_dotenv(MCP_DIR / ".env")
 
-BACKEND_URL = "http://localhost:4000"
+BACKEND_URL = os.getenv(
+    "BACKEND_URL",
+    "http://localhost:4000",
+).rstrip("/")
+
 
 # Only these locations are exposed to the filesystem MCP.
 ALLOWED_LOCATIONS = [
     Path.home() / "Downloads",
     Path.home() / "Documents",
 ]
+
+
+def get_internal_service_headers(user_id: int) -> dict[str, str]:
+    token = os.getenv("INTERNAL_SERVICE_TOKEN")
+
+    if not token:
+        raise RuntimeError("INTERNAL_SERVICE_TOKEN is not configured.")
+
+    return {
+        "x-internal-service-token": token,
+        "x-user-id": str(user_id),
+    }
 
 
 async def find_studyquest_file(
@@ -76,25 +91,14 @@ async def resolve_source(file_name: str, user_id: int) -> dict:
     raise FileNotFoundError(f"File '{file_name}' not found")
 
 
-def get_internal_service_headers(user_id: int) -> dict[str, str]:
-    token = os.getenv("INTERNAL_SERVICE_TOKEN")
-
-    if not token:
-        raise RuntimeError("INTERNAL_SERVICE_TOKEN is not configured.")
-
-    return {
-        "x-internal-service-token": token,
-        "x-user-id": str(user_id),
-    }
-
-
-
 async def resolve_upload_destination(
     user_id: int,
     domain_name: str,
     subdomain_name: str | None = None,
 ) -> dict:
     """Validate and resolve a domain and optional subdomain."""
+
+    from .functions import domain_tools
 
     domains_response = await domain_tools.get_domains(user_id)
 

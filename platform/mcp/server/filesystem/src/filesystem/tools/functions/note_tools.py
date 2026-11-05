@@ -3,8 +3,6 @@ from __future__ import annotations
 import sys
 import io
 import httpx
-import os
-from dotenv import load_dotenv
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
@@ -16,12 +14,11 @@ from reportlab.platypus import (
 from reportlab.lib.units import inch
 from xml.sax.saxutils import escape
 
-from ..helper import get_internal_service_headers, resolve_upload_destination
-
-load_dotenv()
-
-BACKEND_URL = "http://localhost:4000"
-INTERNAL_SERVICE_TOKEN = os.getenv("INTERNAL_SERVICE_TOKEN")
+from ..helper import (
+    BACKEND_URL,
+    get_internal_service_headers,
+    resolve_upload_destination,
+)
 
 
 
@@ -36,10 +33,7 @@ async def create_note(
         async with httpx.AsyncClient() as client:
             response = await client.post(
                 f"{BACKEND_URL}/api/studyquest/notes",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
                 json={
                     "title": title,
                     "content": content
@@ -61,6 +55,8 @@ async def create_note(
             "error": "Notes API request failed",
             "details": str(error)
         }
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 
 # list notes
@@ -71,10 +67,7 @@ async def get_notes(user_id: int) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{BACKEND_URL}/api/studyquest/notes",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
             )
 
         response.raise_for_status()
@@ -85,9 +78,11 @@ async def get_notes(user_id: int) -> dict:
         return {
             "error": str(error)
         }
+    except RuntimeError as error:
+        return {"error": str(error)}
+
 
 # get single note
-
 async def get_note(user_id: int, note_id: int) -> dict:
     """Get one StudyQuest note."""
 
@@ -95,10 +90,7 @@ async def get_note(user_id: int, note_id: int) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.get(
                 f"{BACKEND_URL}/api/studyquest/notes/{note_id}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
             )
 
         response.raise_for_status()
@@ -109,6 +101,8 @@ async def get_note(user_id: int, note_id: int) -> dict:
         return {
             "error": str(error)
         }
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 
 
@@ -167,8 +161,7 @@ async def download_note(user_id: int, note_id: int) -> dict:
             response = await client.post(
                 f"{BACKEND_URL}/api/studyquest/notes/downloads",
                 headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
+                    **get_internal_service_headers(user_id),
                     "Content-Type": "application/pdf",
                     "x-file-name": f"note-{note_id}.pdf",
                 },
@@ -193,14 +186,15 @@ async def download_note(user_id: int, note_id: int) -> dict:
         )
         return {"error": "Unable to prepare the note download."}
 
+    except RuntimeError as error:
+        return {"error": str(error)}
+
     except Exception:
         print(
             f"Failed to generate PDF for note {note_id}",
             file=sys.stderr,
         )
         return {"error": "Unable to generate the note PDF."}
-
-
 
 
 # update note
@@ -216,10 +210,7 @@ async def update_note(
         async with httpx.AsyncClient() as client:
             response = await client.patch(
                 f"{BACKEND_URL}/api/studyquest/notes/{note_id}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
                 json={
                     "title": title,
                     "content": content
@@ -234,9 +225,10 @@ async def update_note(
         return {
             "error": str(error)
         }
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 # delete note
-
 async def delete_note(user_id: int, note_id: int) -> dict:
     """Delete a StudyQuest note."""
 
@@ -244,10 +236,7 @@ async def delete_note(user_id: int, note_id: int) -> dict:
         async with httpx.AsyncClient() as client:
             response = await client.delete(
                 f"{BACKEND_URL}/api/studyquest/notes/{note_id}",
-                headers={
-                    "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
-                    "x-user-id": str(user_id),
-                },
+                headers=get_internal_service_headers(user_id),
             )
 
         response.raise_for_status()
@@ -258,7 +247,8 @@ async def delete_note(user_id: int, note_id: int) -> dict:
         return {
             "error": str(error)
         }
-
+    except RuntimeError as error:
+        return {"error": str(error)}
 
 async def upload_note(
     user_id: int,
@@ -270,7 +260,7 @@ async def upload_note(
 
     try:
         # 1. Fetch the requested note.
-        
+
         note_response = await get_note(user_id, note_id)
         note = note_response.get("note", {})
 
