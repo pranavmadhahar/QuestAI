@@ -35,6 +35,8 @@ export async function publishRagJob(fileId: number, filePath: string, userId: nu
             Buffer.from(JSON.stringify(message))
         );
 
+        await channel.waitForConfirms();
+
         console.log("RAG job published successfully");
 
     } catch (error) {

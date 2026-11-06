@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { env } from "../../config/env.js";
 
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
@@ -7,28 +7,16 @@ import type { Profile } from 'passport-github2';
 import pool from '../../config/database.js';
 
 
-
-const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
-const GOOGLE_CALLBACK_URL = process.env.GOOGLE_CALLBACK_URL;
-
-if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET || !GOOGLE_CALLBACK_URL) {
-    throw new Error("Missing Google OAuth environment variables");
-}
-
 // Google OAuth strategy
 passport.use(new GoogleStrategy({
-    clientID: GOOGLE_CLIENT_ID,
-    clientSecret: GOOGLE_CLIENT_SECRET,
-    callbackURL: GOOGLE_CALLBACK_URL,
+    clientID: env.GOOGLE_CLIENT_ID,
+    clientSecret: env.GOOGLE_CLIENT_SECRET,
+    callbackURL: env.GOOGLE_CALLBACK_URL,
   },
   // strategy callback
   async function(accessToken, refreshToken, profile, cb) {
 
     try {
-
-      console.log(profile);
-
     // Find Google identity
     const identity = await pool.query(
         "SELECT user_id FROM common.identities WHERE provider = $1 AND provider_id = $2",
@@ -47,7 +35,14 @@ passport.use(new GoogleStrategy({
     }
 
     // Identity doesn't exist → find User by email
-    const email = profile.emails?.[0]?.value ?? null;
+    const email = profile.emails?.find(
+        (email) => email.verified
+    )?.value;
+
+    if (!email) {
+        return cb(new Error("Google account has no verified email address"));
+    }
+
     const userName = profile.displayName;
 
     const user = await pool.query(
@@ -97,9 +92,9 @@ passport.use(new GoogleStrategy({
 ));
 
 
-const GITHUB_CLIENT_ID = process.env.GITHUB_CLIENT_ID;
-const GITHUB_CLIENT_SECRET = process.env.GITHUB_CLIENT_SECRET;
-const GITHUB_CALLBACK_URL = process.env.GITHUB_CALLBACK_URL;
+const GITHUB_CLIENT_ID = env.GITHUB_CLIENT_ID;
+const GITHUB_CLIENT_SECRET = env.GITHUB_CLIENT_SECRET;
+const GITHUB_CALLBACK_URL = env.GITHUB_CALLBACK_URL;
 
 if (!GITHUB_CLIENT_ID || !GITHUB_CLIENT_SECRET || !GITHUB_CALLBACK_URL) {
     throw new Error("GitHub OAuth environment variables are missing");
@@ -151,7 +146,6 @@ async function(
 
     const email = primaryEmail?.email ?? null;
 
-
     // Find GitHub identity
     const identity = await pool.query(
       "SELECT user_id FROM common.identities WHERE provider = $1 AND provider_id = $2",
@@ -167,6 +161,10 @@ async function(
         [userIdentity]
       );
       return cb(null, user.rows[0]);
+    }
+
+    if (!email) {
+        return cb(new Error("GitHub account has no primary verified email"));
     }
 
     // Identity doesn't exist → find User by email

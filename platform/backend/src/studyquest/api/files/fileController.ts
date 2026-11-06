@@ -81,7 +81,6 @@ export async function uploadFileController(
             domainId,
             {
                 originalname: req.file.originalname,
-                mimetype: req.file.mimetype,
                 buffer: req.file.buffer
             },
             subdomainId
@@ -111,6 +110,15 @@ export async function uploadFileController(
             file
         });
     } catch (error) {
+        if (
+            error instanceof Error &&
+            error.message === "Unsupported file type"
+        ) {
+            return res.status(400).json({
+                message: error.message
+            });
+        }
+
         console.error("Upload file error:", error);
 
         return res.status(500).json({
@@ -204,6 +212,15 @@ export async function copyFileController(
             file
         });
     } catch (error) {
+        if (
+            error instanceof Error &&
+            error.message === "Unsupported file type"
+        ) {
+            return res.status(400).json({
+                message: error.message
+            });
+        }
+
         console.error("Copy file error:", error);
 
         return res.status(500).json({

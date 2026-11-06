@@ -1,17 +1,15 @@
 
 import { constants as fsConstants } from "node:fs";
-import "dotenv/config";
 import fs from "fs/promises";
 import path from "path";
+import { randomUUID } from "node:crypto";
 
-const STORAGE_ROOT = process.env.STUDYQUEST_STORAGE_ROOT;
+import { env } from "./config/env.js";
 
-if (!STORAGE_ROOT) {
-    throw new Error("STUDYQUEST_STORAGE_ROOT is not defined");
-}
 
-const STORAGE_ROOT_STRING = path.resolve(STORAGE_ROOT);
+const STORAGE_ROOT_STRING = path.resolve(env.STUDYQUEST_STORAGE_ROOT);
 
+export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 
 // Validate directory names and file names.
 function validateName(value: string, label: string): void {
@@ -26,6 +24,150 @@ function validateName(value: string, label: string): void {
         throw new Error(`Invalid ${label}`);
     }
 }
+
+
+export type DomainStorageBackup = {
+    userId: number;
+    domainId: number;
+    domainName: string;
+    backupPath: string;
+};
+
+// Move a domain directory into temporary backup storage.
+export async function createDomainStorageBackup(
+    userId: number,
+    domainId: number,
+    domainName: string
+): Promise<DomainStorageBackup> {
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+        throw new Error("Invalid user ID");
+    }
+
+    if (!Number.isSafeInteger(domainId) || domainId <= 0) {
+        throw new Error("Invalid domain ID");
+    }
+
+    validateName(domainName, "domain name");
+
+    const trashPath = path.join(
+        STORAGE_ROOT_STRING,
+        String(userId),
+        ".trash"
+    );
+
+    await fs.mkdir(trashPath, { recursive: true });
+
+    const backupPath = path.join(
+        trashPath,
+        `domain-${domainId}-${randomUUID()}`
+    );
+
+    await fs.mkdir(backupPath);
+
+    const backup: DomainStorageBackup = {
+        userId,
+        domainId,
+        domainName,
+        backupPath
+    };
+
+    try {
+        await fs.writeFile(
+            path.join(backupPath, "metadata.json"),
+            JSON.stringify(backup),
+            { flag: "wx" }
+        );
+
+        await fs.rename(
+            getDomainPath(userId, domainName),
+            path.join(backupPath, "domain")
+        );
+    } catch (error) {
+        await fs.rm(backupPath, {
+            recursive: true,
+            force: true
+        }).catch(() => {});
+
+        throw error;
+    }
+
+    return backup;
+}
+
+
+// Restore a domain directory from its temporary backup.
+export async function restoreDomainStorageBackup(
+    backup: DomainStorageBackup
+): Promise<void> {
+    const originalPath = getDomainPath(
+        backup.userId,
+        backup.domainName
+    );
+
+    const backupDomainPath = path.join(
+        backup.backupPath,
+        "domain"
+    );
+
+    // Check whether a path exists.
+    async function pathExists(targetPath: string): Promise<boolean> {
+        try {
+            await fs.access(targetPath);
+            return true;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+                return false;
+            }
+
+            throw error;
+        }
+    }
+
+    const originalExists = await pathExists(originalPath);
+    const backupExists = await pathExists(backupDomainPath);
+
+    // Both exist: never overwrite either directory.
+    if (originalExists && backupExists) {
+        throw new Error(
+            "Both original and backup domain directories exist"
+        );
+    }
+
+    // Backup is already restored, or the backup was never created.
+    if (originalExists && !backupExists) {
+        await removeDomainStorageBackup(backup.backupPath);
+        return;
+    }
+
+    // Neither directory exists: the original data cannot be recovered.
+    if (!originalExists && !backupExists) {
+        throw new Error(
+            "Neither original nor backup domain directory exists"
+        );
+    }
+
+    // Backup exists and original is missing: restore it.
+    await fs.mkdir(path.dirname(originalPath), {
+        recursive: true
+    });
+
+    await fs.rename(backupDomainPath, originalPath);
+
+    // Remove the now-empty backup container and its metadata.
+    await removeDomainStorageBackup(backup.backupPath);
+}
+
+
+// Remove a backup after a successful database deletion.
+export async function removeDomainStorageBackup(
+    backupPath: string
+): Promise<void> {
+    await fs.rm(backupPath, {
+        recursive: true,
+        force: true
+    });
+}
+
 
 
 // Build a path inside a user's domain directory.
@@ -123,6 +265,10 @@ export async function saveFile(
 ) {
     validateName(fileName, "file name");
 
+    if (fileData.byteLength > MAX_FILE_SIZE_BYTES) {
+        throw new Error("File exceeds the 50 MB size limit");
+    }
+
     const domainPath = await createDomainStorage(
         userId,
         domainName
@@ -155,6 +301,16 @@ export async function copyFile(
     const finalFileName = fileName ?? path.basename(sourcePath);
 
     validateName(finalFileName, "file name");
+
+    const sourceStats = await fs.stat(sourcePath);
+
+    if (!sourceStats.isFile()) {
+        throw new Error("Source path is not a file");
+    }
+
+    if (sourceStats.size > MAX_FILE_SIZE_BYTES) {
+        throw new Error("File exceeds the 50 MB size limit");
+    }
 
     const domainPath = await createDomainStorage(
         userId,
@@ -278,4 +434,102 @@ export async function deleteDomainStorage(
     });
 
     return domainPath;
+}
+
+
+export async function listDomainStorageBackups(): Promise<DomainStorageBackup[]> {
+    const backups: DomainStorageBackup[] = [];
+
+    let userEntries;
+
+    try {
+        userEntries = await fs.readdir(STORAGE_ROOT_STRING, {
+            withFileTypes: true,
+        });
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            return backups;
+        }
+
+        throw error;
+    }
+
+    for (const userEntry of userEntries) {
+        if (!userEntry.isDirectory() || !/^[1-9]\d*$/.test(userEntry.name)) {
+            continue;
+        }
+
+        const userId = Number(userEntry.name);
+        if (!Number.isSafeInteger(userId)) continue;
+
+        const trashPath = path.join(
+            STORAGE_ROOT_STRING,
+            userEntry.name,
+            ".trash"
+        );
+
+        let backupEntries;
+
+        try {
+            backupEntries = await fs.readdir(trashPath, {
+                withFileTypes: true,
+            });
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+            throw error;
+        }
+
+        for (const entry of backupEntries) {
+            if (!entry.isDirectory() || !/^domain-\d+-[0-9a-f-]+$/i.test(entry.name)) {
+                continue;
+            }
+
+            const backupPath = path.join(trashPath, entry.name);
+            const metadataPath = path.join(backupPath, "metadata.json");
+
+            try {
+                const rawMetadata = await fs.readFile(metadataPath, "utf8");
+                const metadata: unknown = JSON.parse(rawMetadata);
+
+                if (
+                    typeof metadata !== "object" ||
+                    metadata === null ||
+                    !("userId" in metadata) ||
+                    typeof metadata.userId !== "number" ||
+                    !Number.isSafeInteger(metadata.userId) ||
+                    metadata.userId !== userId ||
+                    !("domainId" in metadata) ||
+                    !("domainName" in metadata) ||
+                    typeof metadata.domainId !== "number" ||
+                    !Number.isSafeInteger(metadata.domainId) ||
+                    metadata.domainId <= 0 ||
+                    typeof metadata.domainName !== "string"
+                ) {
+                    continue;
+                }
+
+                validateName(metadata.domainName, "domain name");
+
+                if (entry.name.split("-")[1] !== String(metadata.domainId)) {
+                    continue;
+                }
+
+                backups.push({
+                    userId,
+                    domainId: metadata.domainId,
+                    domainName: metadata.domainName,
+                    backupPath,
+                });
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code === "ENOENT") continue;
+
+                // Invalid metadata should not stop recovery of other backups.
+                if (error instanceof SyntaxError) continue;
+
+                throw error;
+            }
+        }
+    }
+
+    return backups;
 }

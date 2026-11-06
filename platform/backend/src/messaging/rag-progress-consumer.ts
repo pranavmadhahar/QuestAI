@@ -1,7 +1,9 @@
 import amqp from "amqplib";
 
-const RABBITMQ_URL =
-    process.env.RABBITMQ_URL || "amqp://localhost:5672";
+import { env } from "../config/env.js";
+
+
+const RABBITMQ_URL = env.RABBITMQ_URL;
 
 const EXCHANGE = "rag";
 const ROUTING_KEY = "progress";
@@ -38,7 +40,7 @@ export async function startRagProgressConsumer(
 
     await channel.prefetch(20);
 
-    await channel.consume(QUEUE, (message) => {
+    const { consumerTag } = await channel.consume(QUEUE, (message) => {
         if (!message) return;
 
         try {
@@ -79,5 +81,5 @@ export async function startRagProgressConsumer(
 
     console.log("RAG progress consumer listening");
 
-    return { connection, channel };
+    return { connection, channel, consumerTag };
 }

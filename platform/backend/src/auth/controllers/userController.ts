@@ -33,8 +33,12 @@ export const getUserData = async (req: Request, res: Response) => {
         });
         
     } catch (error) {
-        return res.json({success: false, message: error instanceof Error ? error.message : "Something went wrong"});
-        
-    };
+        console.error("Failed to fetch user data:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to fetch user data",
+        });
+    }
 };
 

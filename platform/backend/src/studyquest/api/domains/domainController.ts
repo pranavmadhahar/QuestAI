@@ -278,21 +278,28 @@ export async function deleteSubdomainController(
             });
         }
 
-        const deleted = await deleteSubdomain(
+        const result = await deleteSubdomain(
             userId,
             domainId,
             subdomainId
         );
 
-        if (!deleted) {
+        if (result.error === "subdomain_not_found") {
             return res.status(404).json({
                 message: "Subdomain not found"
+            });
+        }
+
+        if (result.error === "subdomain_not_empty") {
+            return res.status(409).json({
+                message: "Cannot delete a subdomain that contains files or child subdomains"
             });
         }
 
         return res.status(200).json({
             message: "Subdomain deleted successfully"
         });
+
     } catch (error) {
         console.error("Delete subdomain error:", error);
         return res.status(500).json({

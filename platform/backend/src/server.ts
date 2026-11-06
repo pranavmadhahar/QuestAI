@@ -1,12 +1,13 @@
-import "dotenv/config";
-
 import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 
 import express from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import multer from "multer";
+import type { ErrorRequestHandler } from "express";
 
+import { env } from "./config/env.js";
 import { startRagProgressConsumer } from "./messaging/rag-progress-consumer.js";
 import pool from "./config/database.js";
 import authRouter from "./auth/routes/authRoutes.js";
@@ -32,18 +33,34 @@ import {
 
 const app = express();
 const httpServer = createServer(app);
-const wsServer = new WebSocketServer({ server: httpServer });
 
-const PORT = Number(process.env.PORT) || 4000;
+const wsServer = new WebSocketServer({
+    noServer: true,
+    maxPayload: 1024 * 1024,
+});
+
+httpServer.on("upgrade", (request, socket, head) => {
+    const origin = request.headers.origin;
+
+    if (origin !== env.FRONTEND_URL) {
+        socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+        socket.destroy();
+        return;
+    }
+
+    wsServer.handleUpgrade(request, socket, head, (ws) => {
+        wsServer.emit("connection", ws, request);
+    });
+});
+
+const PORT = env.PORT;
 
 app.use(express.json());
 app.use(cookieParser());
-app.use(
-    cors({
-        origin: "http://localhost:5173",
-        credentials: true,
-    }),
-);
+app.use(cors({
+    origin: env.FRONTEND_URL,
+    credentials: true,
+}));
 
 // API endpoints
 app.get("/", (req, res) =>
@@ -57,6 +74,35 @@ app.use("/api/studyquest/files", fileRoutes);
 app.use("/api/studyquest/notes", noteRoutes);
 app.use("/api/studyquest/chat", serviceRoutes);
 app.use("/api/oauth", googleDriveOAuthRoutes);
+
+
+const multerErrorHandler: ErrorRequestHandler = (
+    error,
+    req,
+    res,
+    next
+) => {
+    if (!(error instanceof multer.MulterError)) {
+        return next(error);
+    }
+
+    if (error.code === "LIMIT_FILE_SIZE") {
+        return res.status(413).json({
+            message: "File exceeds the 50 MB upload limit.",
+        });
+    }
+
+    return res.status(400).json({
+        message: "Invalid file upload.",
+    });
+};
+
+app.use(multerErrorHandler);
+
+let guestCleanupInterval: NodeJS.Timeout | undefined;
+
+let ragProgressConsumer:
+    Awaited<ReturnType<typeof startRagProgressConsumer>> | undefined;
 
 // Connect to PostgreSQL
 const connectDB = async () => {
@@ -76,7 +122,7 @@ import type { IncomingMessage } from "node:http";
 async function getWebSocketUserId(
     req: IncomingMessage,
 ): Promise<number | null> {
-    const secret = process.env.JWT_SECRET;
+    const secret = env.JWT_SECRET;
 
     if (!secret) {
         throw new Error("JWT_SECRET is not defined");
@@ -100,7 +146,9 @@ async function getWebSocketUserId(
             typeof decoded !== "object" ||
             decoded === null ||
             !("id" in decoded) ||
-            typeof decoded.id !== "number"
+            typeof decoded.id !== "number" ||
+            !Number.isSafeInteger(decoded.id) ||
+            decoded.id <= 0
         ) {
             throw new Error("Invalid authentication token");
         }
@@ -250,6 +298,7 @@ wsServer.on("connection", async (ws, req) => {
             if (
                 typeof data.query !== "string" ||
                 !data.query.trim() ||
+                data.query.length > 20_000 ||
                 typeof data.conversation_id !== "string" ||
                 ! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
                     data.conversation_id,
@@ -336,13 +385,28 @@ wsServer.on("connection", async (ws, req) => {
 
         // Handle test-answer submissions
         else if (data.type === "test_answer") {
+            if (userId === null) {
+                ws.send(
+                    JSON.stringify({
+                        type: "error",
+                        message: "Authentication required to submit test answers",
+                    }),
+                );
+                return;
+            }
+
             if (
                 typeof data.answer !== "string" ||
                 !data.answer.trim() ||
+                data.answer.length > 10_000 ||
                 typeof data.session_id !== "string" ||
                 !data.session_id.trim() ||
+                data.session_id.length > 128 ||
                 typeof data.conversation_id !== "string" ||
-                !data.conversation_id.trim()
+                !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                    data.conversation_id,
+                )
+
             ) {
                 ws.send(
                     JSON.stringify({
@@ -359,6 +423,7 @@ wsServer.on("connection", async (ws, req) => {
                     data.answer,
                     data.session_id,
                     data.conversation_id,
+                    userId,
                 );
 
                 // Verify the AI service returned the expected test session
@@ -559,15 +624,75 @@ async function cleanupExpiredGuestSessions() {
     }
 }
 
+let isShuttingDown = false;
+
+async function shutdown(signal: NodeJS.Signals) {
+    if (isShuttingDown) return;
+
+    isShuttingDown = true;
+    console.log(`Received ${signal}. Shutting down backend...`);
+
+    // Stop scheduled guest cleanup.
+    if (guestCleanupInterval) {
+        clearInterval(guestCleanupInterval);
+    }
+
+    // Stop accepting new HTTP connections.
+    const serverClosed = new Promise<void>((resolve, reject) => {
+        httpServer.close((error) => {
+            if (error) reject(error);
+            else resolve();
+        });
+    });
+
+    // Stop the WebSocket server and wait for it to close.
+    const webSocketServerClosed = new Promise<void>((resolve, reject) => {
+        wsServer.close((error) => {
+            if (error) reject(error);
+            else resolve();
+        });
+    });
+
+    // Close active WebSocket connections.
+    for (const client of wsServer.clients) {
+        client.close(1001, "Server shutting down");
+    }
+
+    try {
+
+        await Promise.all([
+            serverClosed,
+            webSocketServerClosed,
+        ]);
+
+        // Stop RabbitMQ consumer and close its resources.
+        if (ragProgressConsumer) {
+            await ragProgressConsumer.channel.cancel(
+                ragProgressConsumer.consumerTag,
+            );
+
+            await ragProgressConsumer.channel.close();
+            await ragProgressConsumer.connection.close();
+        }
+
+        // Close PostgreSQL pool.
+        await pool.end();
+
+        console.log("Backend shutdown complete.");
+    } catch (error) {
+        console.error("Error during backend shutdown:", error);
+        process.exitCode = 1;
+    }
+}
 
 connectDB().then(async () => {
     await cleanupExpiredGuestSessions();
 
-    setInterval(() => {
+    guestCleanupInterval = setInterval(() => {
         void cleanupExpiredGuestSessions();
     }, 15 * 60 * 1000);
 
-    await startRagProgressConsumer((event) => {
+    ragProgressConsumer = await startRagProgressConsumer((event) => {
         sendToUser(event.user_id, {
             type: "rag_progress",
             data: {
@@ -581,6 +706,14 @@ connectDB().then(async () => {
 
     httpServer.listen(PORT, () => {
         console.log(`Server running on http://localhost:${PORT}`);
+
+        process.once("SIGINT", () => {
+            void shutdown("SIGINT");
+        });
+
+        process.once("SIGTERM", () => {
+            void shutdown("SIGTERM");
+        });
     });
 }).catch((error) => {
     console.error("Backend startup failed:", error);

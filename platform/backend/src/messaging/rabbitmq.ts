@@ -1,12 +1,11 @@
 import amqp from "amqplib";
+import { env } from "../config/env.js";
 
-const RABBITMQ_URL =
-    process.env.RABBITMQ_URL || "amqp://localhost:5672";
 
 export default async function createRabbitMQChannel() {
     try {
-        const connection = await amqp.connect(RABBITMQ_URL);
-        const channel = await connection.createChannel();
+        const connection = await amqp.connect(env.RABBITMQ_URL);
+        const channel = await connection.createConfirmChannel();
 
         return { connection, channel };
     } catch (error) {

@@ -1,6 +1,6 @@
 import express, { Router } from "express";
 
-import userAuth, { userOrServiceAuth, userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
+import userAuth, { userOrServiceAuth, userOrGuestAuth, internalServiceAuth } from "../../../auth/middleware/userAuth.js";
 
 import {
     createNoteController,
@@ -59,7 +59,7 @@ router.delete(
 // MCP uploads a generated PDF for temporary storage.
 router.post(
     "/downloads",
-    userOrServiceAuth,
+    internalServiceAuth,
     express.raw({
         type: "application/pdf",
         limit: "10mb"

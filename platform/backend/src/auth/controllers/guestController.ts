@@ -1,10 +1,10 @@
-import 'dotenv/config';
-
 import type { Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import pool from "../../config/database.js";
 import { deleteUserStorage } from "../../fileStorage.js";
+
+import { env } from "../../config/env.js";
 
 const GUEST_SESSION_HOURS = 24;
 
@@ -12,16 +12,7 @@ export async function createGuestSession(
     _req: Request,
     res: Response,
 ) {
-    const jwtSecret = process.env.JWT_SECRET;
-
-    if (!jwtSecret) {
-        console.error("JWT_SECRET is not defined");
-
-        return res.status(500).json({
-            success: false,
-            message: "Unable to create guest session",
-        });
-    }
+    const jwtSecret = env.JWT_SECRET;
 
     const client = await pool.connect();
 

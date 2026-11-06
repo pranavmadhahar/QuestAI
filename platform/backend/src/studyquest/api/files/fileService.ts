@@ -8,6 +8,20 @@ import {
     deleteFile
 } from "../../../fileStorage.js";
 
+
+function getFileType(fileName: string): string {
+    const extension = path.extname(fileName).toLowerCase();
+
+    const allowedExtensions = [".pdf", ".docx", ".txt", ".md"];
+
+    if (!allowedExtensions.includes(extension)) {
+        throw new Error("Unsupported file type");
+    }
+
+    return mime.lookup(extension) || "application/octet-stream";
+}
+
+
 export type FileRow = {
     id: number;
     user_id: number;
@@ -109,7 +123,6 @@ export async function uploadFile(
     domainId: number,
     file: {
         originalname: string;
-        mimetype: string;
         buffer: Buffer;
     },
     subdomainId: number | null = null
@@ -123,6 +136,8 @@ export async function uploadFile(
     if (!domain) {
         return null;
     }
+
+    const fileType = getFileType(file.originalname);
 
     // Physical files remain stored directly inside the domain directory.
     const savedFile = await saveFile(
@@ -160,7 +175,7 @@ export async function uploadFile(
                 domainId,
                 subdomainId,
                 file.originalname,
-                file.mimetype,
+                fileType,
                 savedFile.relativePath
             ]
         );
@@ -202,8 +217,7 @@ export async function copyFileToDomain(
     }
 
     const finalFileName = fileName ?? path.basename(sourcePath);
-    const fileType =
-        mime.lookup(finalFileName) || "application/octet-stream";
+    const fileType = getFileType(finalFileName);
 
     const copiedFile = await copyFile(
         userId,
@@ -322,6 +336,11 @@ export async function deleteStudyQuestFile(
             file.name
         );
     } catch (error) {
+        // The file is already absent, so deletion is effectively complete.
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+            return file;
+        }
+
         console.error(
             "File metadata was deleted, but physical file cleanup failed:",
             error

@@ -1,28 +1,22 @@
 import type { Request, Response } from "express";
 import axios from 'axios';
+import { env } from "../../../config/env.js";
 
 
 export async function requestAiService(
     query: string,
     conversationId: string,
     userId: number | null,
-)
-{
-    try {
-        const response = await axios.post(
-            `http://127.0.0.1:8000/ai-service/chat/${conversationId}`,
-            {
-                query,
-                user_id: userId,
-            }
-        );
+) {
+    const response = await axios.post(
+        `${env.AI_SERVICE_URL}/ai-service/chat/${conversationId}`,
+        {
+            query,
+            user_id: userId,
+        }
+    );
 
     return response.data;
-
-    } catch (error: unknown) {
-        throw error;
-    }
-
 }
 
 export async function callAiService(
@@ -67,23 +61,22 @@ export async function callAiService(
 export async function requestTestService(
     answer: string,
     sessionId: string,
-    conversationId: string
-){
-    try {
-        const response = await axios.post(
-            `http://127.0.0.1:8000/ai-service/test/${sessionId}/answer`,
-            { answer },
-            {
-                params: { conversation_id: conversationId },
-            }
-        );
+    conversationId: string,
+    userId: number,
+) {
+    const response = await axios.post(
+        `${env.AI_SERVICE_URL}/ai-service/test/${sessionId}/answer`,
+        { answer },
+        {
+            params: { conversation_id: conversationId },
+            headers: {
+                "x-internal-service-token": env.INTERNAL_SERVICE_TOKEN,
+                "x-user-id": String(userId),
+            },
+        }
+    );
 
-        return response.data
-
-    } catch (error: unknown) {
-        throw error;
-    }
-
+    return response.data;
 }
 
 
@@ -95,6 +88,13 @@ export async function callTestService(
         const { answer } = req.body;
         const { session_id } = req.params;
         const { conversation_id } = req.query;
+        const userId = req.user?.id;
+
+        if (typeof userId !== "number") {
+            return res.status(401).json({
+                message: "Authentication required",
+            });
+        }
 
         if (
             typeof answer !== "string" || !answer.trim()
@@ -124,7 +124,7 @@ export async function callTestService(
 
 
 
-        const data = await requestTestService(answer, session_id, conversation_id)
+        const data = await requestTestService(answer, session_id, conversation_id, userId)
 
         return res.json(data);
     } catch (error) {
@@ -143,7 +143,7 @@ export async function requestAiServiceStream(
     onDelta: (text: string) => void,
 ): Promise<unknown> {
     const response = await axios.post(
-        `http://127.0.0.1:8000/ai-service/chat/${conversationId}/stream`,
+        `${env.AI_SERVICE_URL}/ai-service/chat/${conversationId}/stream`,
         {
             query,
             user_id: userId,

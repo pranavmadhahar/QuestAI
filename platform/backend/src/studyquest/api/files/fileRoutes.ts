@@ -2,8 +2,8 @@ import { Router } from "express";
 import multer from "multer";
 
 import {
-    userOrGuestAuth,
-    userOrServiceAuth
+    userOrServiceAuth,
+    internalServiceAuth
 } from "../../../auth/middleware/userAuth.js";
 
 import {
@@ -18,20 +18,23 @@ import {
 const router = Router();
 
 const upload = multer({
-    storage: multer.memoryStorage()
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: 50 * 1024 * 1024,
+    },
 });
 
 // Get files inside a domain.
 router.get(
     "/",
-    userOrGuestAuth,
+    userOrServiceAuth,
     getDomainFilesController
 );
 
 // Get a domain's files and nested subdomains.
 router.get(
     "/contents",
-    userOrGuestAuth,
+    userOrServiceAuth,
     listDomainContentsController
 );
 
@@ -46,7 +49,7 @@ router.post(
 // Copy a file into a domain or subdomain.
 router.post(
     "/copy",
-    userOrServiceAuth,
+    internalServiceAuth,
     copyFileController
 );
 

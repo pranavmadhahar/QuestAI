@@ -1,9 +1,12 @@
-
 import pool from "../../../config/database.js";
 import {
     createDomainStorage,
     renameDomainStorage,
-    deleteDomainStorage
+    createDomainStorageBackup,
+    restoreDomainStorageBackup,
+    removeDomainStorageBackup,
+    listDomainStorageBackups,
+    type DomainStorageBackup
 } from "../../../fileStorage.js";
 
 type DomainRow = {
@@ -47,6 +50,13 @@ type DomainTreeNode = DomainRow & {
 };
 
 
+const activeDomainDeletions = new Set<string>();
+
+function getDomainDeletionKey(userId: number, domainId: number): string {
+    return `${userId}:${domainId}`;
+}
+
+
 // Create a domain
 export async function createDomain(
     userId: number,
@@ -63,7 +73,26 @@ export async function createDomain(
 
     const domain = result.rows[0] as DomainRow;
 
-    await createDomainStorage(userId, domainName);
+    try {
+        await createDomainStorage(userId, domainName);
+    } catch (storageError) {
+        try {
+            await pool.query(
+                `
+                DELETE FROM studyquest.domains
+                WHERE id = $1 AND user_id = $2
+                `,
+                [domain.id, userId]
+            );
+        } catch (cleanupError) {
+            console.error(
+                "Failed to roll back domain creation after storage failure:",
+                cleanupError
+            );
+        }
+
+        throw storageError;
+    }
 
     return domain;
 }
@@ -387,19 +416,45 @@ export async function updateDomain(
 
     const oldDomainName = existingResult.rows[0].name;
 
+    // Nothing to rename.
+    if (oldDomainName === domainName) {
+        return existingResult.rows[0];
+    }
+
     await renameDomainStorage(userId, oldDomainName, domainName);
 
-    const result = await pool.query(
-        `
-        UPDATE studyquest.domains
-        SET name = $1, updated_at = NOW()
-        WHERE id = $2 AND user_id = $3
-        RETURNING id, user_id, name, created_at, updated_at
-        `,
-        [domainName, domainId, userId]
-    );
+    try {
+        const result = await pool.query(
+            `
+            UPDATE studyquest.domains
+            SET name = $1, updated_at = NOW()
+            WHERE id = $2 AND user_id = $3
+            RETURNING id, user_id, name, created_at, updated_at
+            `,
+            [domainName, domainId, userId]
+        );
 
-    return result.rows[0] as DomainRow;
+        if (result.rows.length === 0) {
+            throw new Error("Domain disappeared during rename");
+        }
+
+        return result.rows[0] as DomainRow;
+    } catch (databaseError) {
+        try {
+            await renameDomainStorage(
+                userId,
+                domainName,
+                oldDomainName
+            );
+        } catch (rollbackError) {
+            console.error(
+                "Failed to restore domain storage after database rename failure:",
+                rollbackError
+            );
+        }
+
+        throw databaseError;
+    }
 }
 
 // Delete a domain
@@ -407,33 +462,257 @@ export async function deleteDomain(
     userId: number,
     domainId: number
 ) {
-    const existingResult = await pool.query(
-        `
-        SELECT id, name
-        FROM studyquest.domains
-        WHERE id = $1 AND user_id = $2
-        `,
-        [domainId, userId]
-    );
+    const client = await pool.connect();
 
-    if (existingResult.rows.length === 0) {
-        return null;
+    let transactionOpen = false;
+    let commitAttempted = false;
+    let clientReleased = false;
+
+    let backup: DomainStorageBackup | null = null;
+    let domainName: string = "";
+
+    let deletionKey: string | null = null;
+
+    try {
+        await client.query("BEGIN");
+        transactionOpen = true;
+
+        // Lock the domain row to prevent concurrent modifications.
+        const existingResult = await client.query(
+            `
+            SELECT id, name
+            FROM studyquest.domains
+            WHERE id = $1 AND user_id = $2
+            FOR UPDATE
+            `,
+            [domainId, userId]
+        );
+
+        if (existingResult.rows.length === 0) {
+            await client.query("ROLLBACK");
+            transactionOpen = false;
+            return null;
+        }
+
+        domainName = existingResult.rows[0].name;
+
+        if (typeof domainName !== "string" || !domainName) {
+            throw new Error("Invalid domain name in database");
+        }
+
+        deletionKey = getDomainDeletionKey(userId, domainId);
+        activeDomainDeletions.add(deletionKey);
+
+        // Move the directory into temporary backup storage.
+        backup = await createDomainStorageBackup(
+            userId,
+            domainId,
+            domainName
+        );
+
+        // Delete the database record and its cascading children.
+        const deleteResult = await client.query(
+            `
+            DELETE FROM studyquest.domains
+            WHERE id = $1 AND user_id = $2
+            RETURNING id
+            `,
+            [domainId, userId]
+        );
+
+        if (deleteResult.rowCount !== 1) {
+            throw new Error("Domain deletion affected an unexpected number of rows");
+        }
+
+        // Commit the database deletion.
+        commitAttempted = true;
+        await client.query("COMMIT");
+        transactionOpen = false;
+
+        // The database deletion is confirmed.
+        // Backup cleanup failure must not undo the successful deletion.
+        try {
+            await removeDomainStorageBackup(backup.backupPath);
+        } catch (cleanupError) {
+            console.error(
+                "Domain deleted, but backup cleanup failed:",
+                cleanupError
+            );
+        }
+
+        return {
+            id: domainId,
+            name: domainName
+        };
+
+    } catch (error) {
+
+        // COMMIT may have succeeded even if its response was lost.
+        if (commitAttempted) {
+            client.release(
+                error instanceof Error
+                    ? error
+                    : new Error(String(error))
+            );
+            clientReleased = true;
+
+            try {
+                // Use a fresh database connection to determine the outcome.
+                const result = await pool.query(
+                    `
+                    SELECT 1
+                    FROM studyquest.domains
+                    WHERE id = $1 AND user_id = $2
+                    `,
+                    [domainId, userId]
+                );
+
+                if (result.rows.length === 0) {
+                    // The deletion committed successfully.
+                    try {
+                        if (backup) {
+                            await removeDomainStorageBackup(backup.backupPath);
+                        }
+                    } catch (cleanupError) {
+                        console.error(
+                            "Domain deletion committed, but backup cleanup failed:",
+                            cleanupError
+                        );
+                    }
+
+                    return {
+                        id: domainId,
+                        name: domainName
+                    };
+                }
+
+                // The domain still exists, so restore its directory.
+                if (backup) {
+                    await restoreDomainStorageBackup(backup);
+                }
+
+            } catch (recoveryError) {
+                // Database state or restoration could not be confirmed.
+                // Preserve the backup for startup recovery.
+                console.error(
+                    "Could not reconcile domain deletion backup:",
+                    recoveryError
+                );
+            }
+
+            throw error;
+        }
+
+        // COMMIT was never attempted. Roll back before restoring storage.
+        if (transactionOpen) {
+            try {
+                await client.query("ROLLBACK");
+                transactionOpen = false;
+            } catch (rollbackError) {
+                console.error(
+                    "Domain deletion rollback failed; preserving backup:",
+                    rollbackError
+                );
+
+                client.release(
+                    rollbackError instanceof Error
+                        ? rollbackError
+                        : new Error(String(rollbackError))
+                );
+                clientReleased = true;
+
+                throw error;
+            }
+        }
+
+        if (backup) {
+            try {
+                await restoreDomainStorageBackup(backup);
+            } catch (restoreError) {
+                // Leave the backup for startup recovery.
+                console.error(
+                    "Could not restore domain storage after deletion failure:",
+                    restoreError
+                );
+            }
+        }
+
+        throw error;
+
+    } finally {
+        if (deletionKey) {
+            activeDomainDeletions.delete(deletionKey);
+        }
+
+        if (!clientReleased) {
+            client.release();
+        }
     }
+}
 
-    const domainName = existingResult.rows[0].name;
 
-    await deleteDomainStorage(userId, domainName);
+// Recover domain storage backups left by interrupted deletions.
+export async function recoverDomainStorageBackups(): Promise<void> {
+    const backups = await listDomainStorageBackups();
 
-    await pool.query(
-        `
-        DELETE FROM studyquest.domains
-        WHERE id = $1 AND user_id = $2
-        `,
-        [domainId, userId]
-    );
+    for (const backup of backups) {
+        const deletionKey = getDomainDeletionKey(
+            backup.userId,
+            backup.domainId
+        );
 
-    return {
-        id: domainId,
-        name: domainName
-    };
+        if (activeDomainDeletions.has(deletionKey)) {
+            continue;
+        }
+
+        const client = await pool.connect();
+        let transactionOpen = false;
+
+        try {
+            await client.query("BEGIN");
+            transactionOpen = true;
+
+            // Lock the domain row to coordinate with concurrent deletions.
+            const result = await client.query(
+                `
+                SELECT 1
+                FROM studyquest.domains
+                WHERE id = $1 AND user_id = $2
+                FOR UPDATE
+                `,
+                [backup.domainId, backup.userId]
+            );
+
+            if (result.rows.length > 0) {
+                // Domain still exists: restore its directory.
+                await restoreDomainStorageBackup(backup);
+            } else {
+                // Domain was deleted: remove its backup.
+                await removeDomainStorageBackup(backup.backupPath);
+            }
+
+            await client.query("COMMIT");
+            transactionOpen = false;
+
+        } catch (error) {
+            if (transactionOpen) {
+                try {
+                    await client.query("ROLLBACK");
+                } catch (rollbackError) {
+                    console.error(
+                        "Backup recovery rollback failed:",
+                        rollbackError
+                    );
+                }
+            }
+
+            console.error(
+                `Could not recover domain backup ${backup.backupPath}:`,
+                error
+            );
+
+        } finally {
+            client.release();
+        }
+    }
 }

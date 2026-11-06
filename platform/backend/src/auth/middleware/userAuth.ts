@@ -3,6 +3,8 @@ import jwt from "jsonwebtoken";
 import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 
+import { env } from "../../config/env.js";
+
 // Middleware for normal browser requests using the JWT cookie.
 const userAuth = (
   req: Request,
@@ -19,11 +21,7 @@ const userAuth = (
   }
 
   try {
-    const JWT_SECRET = process.env.JWT_SECRET;
-
-    if (!JWT_SECRET) {
-      throw new Error("JWT_SECRET is not defined");
-    }
+    const JWT_SECRET = env.JWT_SECRET;
 
     const tokenDecode = jwt.verify(token, JWT_SECRET);
 
@@ -72,11 +70,7 @@ export async function userOrGuestAuth(
   }
 
   try {
-    const secret = process.env.JWT_SECRET;
-
-    if (!secret) {
-      throw new Error("JWT_SECRET is not defined");
-    }
+    const secret = env.JWT_SECRET;
 
     const decoded = jwt.verify(guestToken, secret);
 
@@ -134,24 +128,17 @@ export async function userOrGuestAuth(
 }
 
 
-// Middleware for browser requests or trusted internal service requests.
-export function userOrServiceAuth(
+// Middleware exclusively for trusted internal service requests.
+export function internalServiceAuth(
   req: Request,
   res: Response,
   next: NextFunction
 ) {
   const serviceToken = req.headers["x-internal-service-token"];
-
-  // No internal service token: use normal browser authentication.
-  if (serviceToken === undefined) {
-    return userOrGuestAuth(req, res, next);
-  }
-
   const userIdHeader = req.headers["x-user-id"];
-  const expectedToken = process.env.INTERNAL_SERVICE_TOKEN;
+  const expectedToken = env.INTERNAL_SERVICE_TOKEN;
 
-  // Reject missing or invalid server configuration.
-  if (!expectedToken || typeof serviceToken !== "string") {
+  if (typeof serviceToken !== "string") {
     return res.status(401).json({
       success: false,
       message: "Unauthorized internal request",
@@ -184,6 +171,20 @@ export function userOrServiceAuth(
 
   req.user = { id: userId };
   return next();
+}
+
+
+// Middleware for browser requests or trusted internal service requests.
+export function userOrServiceAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction
+) {
+  if (req.headers["x-internal-service-token"] !== undefined) {
+    return internalServiceAuth(req, res, next);
+  }
+
+  return userOrGuestAuth(req, res, next);
 }
 
 export default userAuth;

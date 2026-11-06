@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import { env } from "../../config/env.js";
 
 import jwt from 'jsonwebtoken'; 
 import express from 'express';
@@ -30,22 +30,21 @@ oauthRouter.get(
             }
 
             // Create a JWT containing the user's ID for subsequent authenticated requests.
-            const JWT_SECRET = process.env.JWT_SECRET;
-
-            if (!JWT_SECRET) {
-                throw new Error("JWT_SECRET is not defined");
-            }
-            const token = jwt.sign({id: user.id}, JWT_SECRET, {expiresIn: '7d'}); 
+            const token = jwt.sign(
+                { id: user.id },
+                env.JWT_SECRET,
+                { expiresIn: "7d" }
+            );
 
             // Store the JWT in an HTTP-only cookie so client-side JavaScript cannot access it.
             res.cookie('token', token, {
                 httpOnly: true, 
-                secure: process.env.NODE_ENV === 'production',
-                sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+                secure: env.NODE_ENV === 'production',
+                sameSite: env.NODE_ENV === 'production' ? 'none' : 'strict',
                 maxAge: 7 * 24 * 60 * 60 * 1000
             });
 
-            return res.redirect("http://localhost:5173/chat");
+            return res.redirect(new URL("/chat", env.FRONTEND_URL).toString());
             
         } catch (error) {
 
@@ -81,22 +80,21 @@ oauthRouter.get(
             }
 
             // Create a JWT containing the user's ID for subsequent authenticated requests.
-            const JWT_SECRET = process.env.JWT_SECRET;
-
-            if (!JWT_SECRET) {
-                throw new Error("JWT_SECRET is not defined");
-            }
-            const token = jwt.sign({id: user.id}, JWT_SECRET, {expiresIn: '7d'}); 
+            const token = jwt.sign(
+                { id: user.id },
+                env.JWT_SECRET,
+                { expiresIn: "7d" }
+            );
 
             // Store the JWT in an HTTP-only cookie so client-side JavaScript cannot access it.
             res.cookie('token', token, {
                 httpOnly: true, 
-                secure: process.env.NODE_ENV === 'production',
-                sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+                secure: env.NODE_ENV === 'production',
+                sameSite: env.NODE_ENV === 'production' ? 'none' : 'strict',
                 maxAge: 7 * 24 * 60 * 60 * 1000
             });
 
-            return res.redirect("http://localhost:5173/chat");
+            return res.redirect(new URL("/chat", env.FRONTEND_URL).toString());
             
         } catch (error) {
 

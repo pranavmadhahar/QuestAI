@@ -1,20 +1,16 @@
 
-
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
+import { env } from "../../../config/env.js";
+
 
 
 const router = Router();
 
-const AI_SERVICE_URL =
-  process.env.AI_SERVICE_URL ?? "http://127.0.0.1:8000";
-
-const INTERNAL_SERVICE_TOKEN =
-  process.env.INTERNAL_SERVICE_TOKEN;
-
-const FRONTEND_URL =
-  process.env.FRONTEND_URL ?? "http://localhost:5173";
+const AI_SERVICE_URL = env.AI_SERVICE_URL;
+const INTERNAL_SERVICE_TOKEN = env.INTERNAL_SERVICE_TOKEN;
+const FRONTEND_URL = env.FRONTEND_URL;
 
 
 async function callOAuthService(
@@ -23,10 +19,6 @@ async function callOAuthService(
   userId?: number,
   body?: object
 ) {
-  if (!INTERNAL_SERVICE_TOKEN) {
-    throw new Error("Internal service token is not configured.");
-  }
-
   const headers: Record<string, string> = {
     "x-internal-service-token": INTERNAL_SERVICE_TOKEN,
     "Content-Type": "application/json",
