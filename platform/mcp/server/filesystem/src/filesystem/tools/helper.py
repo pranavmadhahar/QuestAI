@@ -61,7 +61,13 @@ def find_local_file(file_name: str) -> str | None:
         for root, _, files in os.walk(location):
 
             if file_name in files:
-                return str(Path(root) / file_name)
+                candidate = (Path(root) / file_name).resolve()
+
+                try:
+                    candidate.relative_to(location.resolve())
+                    return str(candidate)
+                except ValueError:
+                    continue
 
     return None
 
@@ -71,7 +77,22 @@ async def resolve_source(file_name: str, user_id: int) -> dict:
 
     # First, check whether the supplied path is already a local file.
     if path.is_file():
-        return {"source_type": "local", "path": str(path.resolve())}
+        resolved_path = path.resolve()
+
+        # Explicit paths must remain inside an allowed directory.
+        for location in ALLOWED_LOCATIONS:
+            try:
+                resolved_path.relative_to(location.resolve())
+                return {
+                    "source_type": "local",
+                    "path": str(resolved_path),
+                }
+            except ValueError:
+                continue
+
+        raise PermissionError(
+            "The requested file is outside the allowed local directories."
+        )
 
     # Otherwise, check the user's StudyQuest files.
     studyquest_file = await find_studyquest_file(file_name, user_id)
