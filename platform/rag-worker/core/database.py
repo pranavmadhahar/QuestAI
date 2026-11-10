@@ -1,8 +1,6 @@
 import os
 import psycopg
-from dotenv import load_dotenv
 
-load_dotenv("../rag-worker/.env")
 
 conn = psycopg.connect(
     host=os.getenv("DB_HOST"),
@@ -11,3 +9,8 @@ conn = psycopg.connect(
     user=os.getenv("DB_USER"),
     password=os.getenv("DB_PASSWORD"),
 )
+
+
+def close_database_connection():
+    if not conn.closed:
+        conn.close()

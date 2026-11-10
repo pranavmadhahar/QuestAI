@@ -1,7 +1,8 @@
+
 [project]
 name = "rag-worker"
 version = "0.1.0"
-description = "Add your description here"
+description = "RAG worker for QuestAI StudyQuest"
 readme = "README.md"
 authors = [
     { name = "pranav", email = "pranav.madhahar@gmail.com" }
@@ -10,19 +11,20 @@ requires-python = ">=3.13"
 dependencies = [
     "docling>=2.140.0",
     "docx2txt>=0.9",
-    "dotenv>=0.9.9",
-    "fonttools>=4.66.1",
-    "ipykernel>=7.4.0",
+    "python-dotenv>=1.0.0",
     "langchain-community>=0.4.2",
+    "langchain-core",
     "langchain-huggingface>=1.2.2",
+    "langchain-text-splitters",
     "pika>=1.4.4",
     "psycopg[binary]>=3.3.6",
-    "pypdf>=6.19.0",
     "sentence-transformers>=6.1.0",
 ]
 
-[project.scripts]
-rag-worker = "rag_worker:main"
+[dependency-groups]
+dev = [
+    "ipykernel>=7.4.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.12.22,<0.13.0"]

@@ -1,8 +1,6 @@
+
 import json
 import logging
-import queue
-import threading
-import time
 
 import pika
 
@@ -14,108 +12,44 @@ logger = logging.getLogger(__name__)
 EXCHANGE = "rag"
 ROUTING_KEY = "progress"
 
-STOP = object()
-
-
-def create_publisher_channel(connection):
-    channel = connection.channel()
-
-    channel.exchange_declare(
-        exchange=EXCHANGE,
-        exchange_type="direct",
-        durable=True,
-    )
-
-    return channel
-
-
-def publish_events(events):
-    connection = None
-    channel = None
-    pending_event = None
-
-    while True:
-        try:
-            if pending_event is None:
-                try:
-                    pending_event = events.get(timeout=0.2)
-                    print(f"[PUBLISHER] Retrieved event: {pending_event!r}", flush=True)
-                except queue.Empty:
-                    if connection is not None and connection.is_open:
-                        connection.process_data_events(
-                            time_limit=0.2
-                        )
-                    continue
-
-            if pending_event is STOP:
-                events.task_done()
-                break
-
-            if connection is None or not connection.is_open:
-                params = pika.URLParameters(RABBITMQ_URL)
-                connection = pika.BlockingConnection(params)
-                channel = None
-
-                logger.info("RAG progress publisher connected")
-
-            if channel is None or not channel.is_open:
-                channel = create_publisher_channel(connection)
-
-            connection.process_data_events(time_limit=0)
-
-            # Processing events may have revealed a broker-side
-            # channel closure. Recreate the channel before publishing.
-            if not channel.is_open:
-                channel = create_publisher_channel(connection)
-
-            logger.info("Publishing RAG progress event: %s", pending_event.decode("utf-8"))
-            print(f"Publishing RAG progress event: {pending_event.decode('utf-8')}")
-
-            channel.basic_publish(
-                exchange=EXCHANGE,
-                routing_key=ROUTING_KEY,
-                body=pending_event,
-            )
-
-            pending_event = None
-            events.task_done()
-
-        except Exception:
-            logger.exception(
-                "Failed to publish RAG progress event"
-            )
-
-            if connection is not None:
-                try:
-                    if connection.is_open:
-                        connection.close()
-                except Exception:
-                    logger.exception(
-                        "Failed to close progress publisher connection"
-                    )
-
-            connection = None
-            channel = None
-
-            time.sleep(2)
-
-    if connection is not None and connection.is_open:
-        connection.close()
-
 
 def create_progress_reporter(file_id: int, user_id: int):
-    events = queue.Queue()
+    connection = None
+    channel = None
 
-    publisher_thread = threading.Thread(
-        target=publish_events,
-        args=(events,),
-        name=f"progress-publisher-{file_id}",
-        daemon=True,
-    )
+    try:
+        params = pika.URLParameters(RABBITMQ_URL)
+        params.socket_timeout = 2
+        params.blocked_connection_timeout = 2
 
-    publisher_thread.start()
+        connection = pika.BlockingConnection(params)
+        channel = connection.channel()
+
+        channel.exchange_declare(
+            exchange=EXCHANGE,
+            exchange_type="direct",
+            durable=True,
+        )
+
+    except Exception:
+        logger.warning(
+            "Progress reporting unavailable for file %s",
+            file_id,
+            exc_info=True,
+        )
+
+        if connection is not None and connection.is_open:
+            connection.close()
+
+        connection = None
+        channel = None
 
     def report(stage: str, status: str, message: str):
+        nonlocal connection, channel
+
+        if channel is None or not channel.is_open:
+            return
+
         event = {
             "type": "rag_progress",
             "file_id": file_id,
@@ -124,13 +58,39 @@ def create_progress_reporter(file_id: int, user_id: int):
             "status": status,
             "message": message,
         }
-        print(f"[REPORT] Queueing event: {event}", flush=True)
 
-        events.put(json.dumps(event).encode("utf-8"))
+        try:
+            channel.basic_publish(
+                exchange=EXCHANGE,
+                routing_key=ROUTING_KEY,
+                body=json.dumps(event).encode("utf-8"),
+            )
+
+        except Exception:
+            logger.warning(
+                "Failed to publish progress for file %s. "
+                "Disabling progress reporting for this job.",
+                file_id,
+                exc_info=True,
+            )
+
+            if connection is not None and connection.is_open:
+                connection.close()
+
+            connection = None
+            channel = None
 
     def close():
-        events.put(STOP)
-        publisher_thread.join()
+        nonlocal connection, channel
+
+        if channel is not None and channel.is_open:
+            channel.close()
+
+        if connection is not None and connection.is_open:
+            connection.close()
+
+        channel = None
+        connection = None
 
     report.close = close
 

@@ -25,6 +25,15 @@ def run_rag_pipeline(
 
     report("chunking", "started", "Splitting content into chunks")
     chunks = build_chunks(documents)
+
+    if not chunks:
+        report(
+            "chunking",
+            "completed",
+            "No usable text found. Skipping embedding and storage.",
+        )
+        return 0
+
     report(
         "chunking",
         "completed",

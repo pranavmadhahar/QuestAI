@@ -8,6 +8,7 @@ import pika
 from messaging.rabbitmq import create_rabbitmq_channel
 from pipeline.rag_pipeline import run_rag_pipeline
 from messaging.progress_publisher import create_progress_reporter
+from core.database import close_database_connection
 
 
 logger = logging.getLogger(__name__)
@@ -62,6 +63,7 @@ def run_job_with_progress(file_path, file_id, user_id):
 
 def consume_rag_jobs():
     connection, channel = create_rabbitmq_channel()
+    channel.confirm_delivery()
     executor = ThreadPoolExecutor(max_workers=1)
 
     try:
@@ -151,6 +153,7 @@ def consume_rag_jobs():
                     routing_key=DLQ_ROUTING_KEY,
                     body=body,
                     properties=properties,
+                    mandatory=True,
                 )
 
                 channel.basic_ack(
@@ -192,6 +195,7 @@ def consume_rag_jobs():
                     routing_key=DLQ_ROUTING_KEY,
                     body=body,
                     properties=properties,
+                    mandatory=True,
                 )
 
                 channel.basic_ack(
@@ -257,6 +261,8 @@ def consume_rag_jobs():
 
     finally:
         executor.shutdown(wait=True)
+
+        close_database_connection()
 
         if connection.is_open:
             connection.close()
