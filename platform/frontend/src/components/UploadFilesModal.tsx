@@ -3,7 +3,7 @@ import { useContext, useEffect, useState } from 'react'
 import { FileText, LoaderCircle, Upload, X } from 'lucide-react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-import { AppContext } from '../context/AppContext'
+import { AppContext } from '../context/AppContextDefinition'
 
 type FileNode = {
   id: string
@@ -308,7 +308,7 @@ function UploadFilesModal({
                       Click to browse files on your device
                     </span>
                     <span className="mt-1 text-xs text-zinc-500">
-                      PDF, DOC, DOCX or TXT
+                      PDF, DOC, TXT or MD
                     </span>
                   </>
                 )}
@@ -317,7 +317,7 @@ function UploadFilesModal({
               <input
                 id="upload-file"
                 type="file"
-                accept=".pdf,.doc,.docx,.txt"
+                accept=".pdf,.md,.docx,.txt"
                 disabled={uploading}
                 className="sr-only"
                 onChange={(event) => {

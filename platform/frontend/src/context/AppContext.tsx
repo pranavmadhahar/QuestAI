@@ -1,7 +1,8 @@
-import { createContext, useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import axios from "axios";
 import { toast } from "react-toastify";
 import type { RagProgressMessage } from "../types/WebSocketMessage";
+import { AppContext } from "./AppContextDefinition";
 
 axios.interceptors.request.use((config) => {
     const guestToken = sessionStorage.getItem("studyquest_guest_token");
@@ -13,57 +14,67 @@ axios.interceptors.request.use((config) => {
     return config;
 });
 
-interface UserData {
-    name: string;
-    email: string;
-    isAccountVerified: boolean;
-}
-
-interface AppContextType {
-    backendUrl: string;
-    isLoggedIn: boolean;
-    setIsLoggedIn: React.Dispatch<React.SetStateAction<boolean>>;
-    userData: UserData | null;
-    setUserData: React.Dispatch<React.SetStateAction<UserData | null>>;
-    getUserData: () => Promise<void>;
-    isGuest: boolean;
-    startGuestSession: () => Promise<boolean>;
-    clearGuestState: () => void;
-    endGuestSession: () => Promise<boolean>;
-    trackFileUpload: (fileId: number, fileName: string) => void;
-    handleRagProgress: (event: RagProgressMessage["data"]) => void;
-}
-
-export const AppContext = createContext<AppContextType | null>(null);
-
 export const AppContextProvider = ({
     children,
 }: {
     children: React.ReactNode;
 }) => {
-   
     const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
     const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [userData, setUserData] = useState<UserData | null>(null);
+    const [userData, setUserData] = useState<{
+        name: string;
+        email: string;
+        isAccountVerified: boolean;
+    } | null>(null);
 
-    const getAuthState = async () => {
+    const [isGuest, setIsGuest] = useState(false);
+    const [isAuthLoading, setIsAuthLoading] = useState(true);
+
+    const clearGuestState = useCallback(() => {
+        sessionStorage.removeItem("studyquest_guest_token");
+        setIsGuest(false);
+    }, []);
+
+    const getUserData = useCallback(async () => {
         try {
             const { data } = await axios.get(
-                backendUrl + "/api/auth/is-auth",
-                { withCredentials: true }
+                `${backendUrl}/api/user/data`,
+                { withCredentials: true },
+            );
+
+            if (data.success) {
+                setUserData(data.userData);
+            } else {
+                toast.error(data.message);
+            }
+        } catch (error) {
+            if (error instanceof Error) {
+                toast.error(error.message);
+            }
+        }
+    }, [backendUrl]);
+
+    const getAuthState = useCallback(async () => {
+        try {
+            const { data } = await axios.get(
+                `${backendUrl}/api/auth/is-auth`,
+                { withCredentials: true },
             );
 
             if (data.success) {
                 setIsLoggedIn(true);
+                setIsGuest(false);
                 await getUserData();
+            } else {
+                setIsLoggedIn(false);
+                setUserData(null);
             }
         } catch (error) {
             if (
                 axios.isAxiosError(error) &&
                 error.response?.status === 401
             ) {
-                // No authenticated session; remain logged out.
                 setIsLoggedIn(false);
                 setUserData(null);
                 return;
@@ -73,38 +84,57 @@ export const AppContextProvider = ({
                 toast.error(error.message);
             }
         }
+    }, [backendUrl, getUserData]);
 
-    };
-
-    const getUserData = async () => {
+    const initializeAuth = useCallback(async () => {
         try {
-            const { data } = await axios.get(
-                backendUrl + "/api/user/data",
-                { withCredentials: true }
+            const guestToken = sessionStorage.getItem(
+                "studyquest_guest_token",
             );
 
-            if (data.success) {
-                setUserData(data.userData);
-            } else {
-                toast.error(data.message);
+            if (guestToken) {
+                try {
+                    const { data } = await axios.get(
+                        `${backendUrl}/api/auth/guest-session`,
+                        { withCredentials: true },
+                    );
+
+                    if (data.success) {
+                        setIsGuest(true);
+                        setIsLoggedIn(false);
+                        setUserData(null);
+                        return;
+                    }
+
+                    clearGuestState();
+                } catch (error) {
+                    if (
+                        axios.isAxiosError(error) &&
+                        error.response?.status === 401
+                    ) {
+                        // The guest token is invalid or expired.
+                        clearGuestState();
+                    } else {
+                        // Preserve the token if validation failed because
+                        // the server is unavailable or another error occurred.
+                        if (error instanceof Error) {
+                            toast.error(error.message);
+                        }
+                        return;
+                    }
+                }
             }
 
-        } catch (error) {
-            if (error instanceof Error) {
-                toast.error(error.message);
-            }
+            // No valid guest session: check regular authentication.
+            await getAuthState();
+        } finally {
+            setIsAuthLoading(false);
         }
-    };
+    }, [backendUrl, clearGuestState, getAuthState]);
 
     useEffect(() => {
-        if (!sessionStorage.getItem("studyquest_guest_token")) {
-            void getAuthState();
-        }
-    }, []);
-
-    const [isGuest, setIsGuest] = useState(
-        () => Boolean(sessionStorage.getItem("studyquest_guest_token")),
-    );
+        void initializeAuth();
+    }, [initializeAuth]);
 
     const startGuestSession = async (): Promise<boolean> => {
         try {
@@ -135,32 +165,37 @@ export const AppContextProvider = ({
         }
     };
 
-    const clearGuestState = () => {
-        sessionStorage.removeItem("studyquest_guest_token");
-        setIsGuest(false);
-    };
-
     const endGuestSession = async (): Promise<boolean> => {
         try {
             const { data } = await axios.delete(
-            `${backendUrl}/api/auth/guest-session`,
-            { withCredentials: true },
-            )
+                `${backendUrl}/api/auth/guest-session`,
+                { withCredentials: true },
+            );
 
             if (data.success) {
-            clearGuestState()
-            return true
+                clearGuestState();
+                return true;
             }
 
-            toast.error(data.message ?? "Unable to end Guest Mode")
-            return false
-        } catch {
-            toast.error("Unable to end Guest Mode")
-            return false
+            toast.error(data.message ?? "Unable to end Guest Mode");
+            return false;
+        } catch (error) {
+            if (
+                axios.isAxiosError(error) &&
+                error.response?.status === 401
+            ) {
+                // The guest session is already invalid or expired.
+                clearGuestState();
+                return true;
+            }
+
+            toast.error("Unable to end Guest Mode");
+            return false;
         }
-    }
+    };
 
     const fileNamesRef = useRef(new Map<number, string>());
+
     const pendingProgressRef = useRef(
         new Map<number, RagProgressMessage["data"]>(),
     );
@@ -187,8 +222,8 @@ export const AppContextProvider = ({
             type: isFailure
                 ? "error"
                 : isSuccess
-                ? "success"
-                : "info",
+                  ? "success"
+                  : "info",
             isLoading: !isFailure && !isSuccess,
             autoClose: isFailure || isSuccess ? 5000 : false,
         });
@@ -217,6 +252,7 @@ export const AppContextProvider = ({
 
     const value = {
         backendUrl,
+        isAuthLoading,
         isLoggedIn,
         setIsLoggedIn,
         userData,

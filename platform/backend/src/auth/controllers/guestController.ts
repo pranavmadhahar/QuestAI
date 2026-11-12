@@ -17,7 +17,6 @@ export async function createGuestSession(
     const client = await pool.connect();
 
     try {
-
         const expiresAt = new Date(
             Date.now() + GUEST_SESSION_HOURS * 60 * 60 * 1000,
         );
@@ -47,6 +46,13 @@ export async function createGuestSession(
             { expiresIn: "24h" },
         );
 
+        // Clear any existing registered-user authentication cookie.
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: env.NODE_ENV === "production",
+            sameSite: env.NODE_ENV === "production" ? "none" : "strict",
+        });
+
         return res.status(201).json({
             success: true,
             guestToken,
@@ -61,6 +67,51 @@ export async function createGuestSession(
         });
     } finally {
         client.release();
+    }
+}
+
+export async function validateGuestSession(
+    req: Request,
+    res: Response,
+) {
+    const userId = req.user?.id;
+
+    if (!userId) {
+        return res.status(401).json({
+            success: false,
+            message: "Authentication required",
+        });
+    }
+
+    try {
+        const result = await pool.query(
+            `
+            SELECT id
+            FROM common.users
+            WHERE id = $1
+              AND is_guest = TRUE
+              AND guest_expires_at > NOW()
+            `,
+            [userId],
+        );
+
+        if (result.rowCount !== 1) {
+            return res.status(401).json({
+                success: false,
+                message: "Guest session is invalid or expired",
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+        });
+    } catch (error) {
+        console.error("Guest session validation failed:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to validate guest session",
+        });
     }
 }
 

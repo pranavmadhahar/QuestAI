@@ -1,9 +1,9 @@
 
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify';
 import axios from 'axios'
 
-import { AppContext } from '../context/AppContext'
+import { AppContext } from '../context/AppContextDefinition'
 
 import Sidebar from '../components/Sidebar'
 import ChatComposer from '../components/ChatComposer'
@@ -50,7 +50,25 @@ const ChatUI = () => {
     throw new Error('ChatUI must be used within AppContextProvider')
   }
 
-  const { backendUrl, isLoggedIn, isGuest, handleRagProgress } = context
+  const { backendUrl, isLoggedIn, isGuest } = context
+
+  const resetPendingRequest = useCallback((errorMessage?: string) => {
+    const activeId = activeAssistantMessageIdRef.current
+
+    if (activeId) {
+      setMessages((previous) =>
+        previous.filter((message) => message.id !== activeId)
+      )
+    }
+
+    activeAssistantMessageIdRef.current = null
+    pendingRequestRef.current = false
+    setIsLoading(false)
+
+    if (errorMessage) {
+      setError(errorMessage)
+    }
+  }, [])
 
 
   useEffect(() => {
@@ -96,7 +114,8 @@ const ChatUI = () => {
         retryDelay = 1000
 
         setError((previous) =>
-          previous === 'WebSocket connection error. Please try again.'
+          previous === 'WebSocket connection error. Please try again.' ||
+          previous === 'Connection closed. Your request was interrupted. Please send it again.'
             ? ''
             : previous
         )
@@ -108,16 +127,12 @@ const ChatUI = () => {
         try {
           message = JSON.parse(event.data) as WebSocketResponseMessage
         } catch {
-          setError('Received an invalid response from the server.')
-          setIsLoading(false)
-          pendingRequestRef.current = false
+          resetPendingRequest('Received an invalid response from the server.')
           return
         }
 
         if (message.type === 'error') {
-          setError(message.message)
-          setIsLoading(false)
-          pendingRequestRef.current = false
+          resetPendingRequest(message.message)
           return
         }
 
@@ -295,9 +310,7 @@ const ChatUI = () => {
           const aiResponse = response.data
 
           if (response.session_id !== activeTestSessionIdRef.current) {
-            setError('Received a response for an unexpected test session.')
-            setIsLoading(false)
-            pendingRequestRef.current = false
+            resetPendingRequest('Received a response for an unexpected test session.')
             return
           }
 
@@ -327,13 +340,19 @@ const ChatUI = () => {
       }
 
       socket.onclose = () => {
-        if (socketRef.current === socket) {
+        const isCurrentSocket = socketRef.current === socket
+
+        if (isCurrentSocket) {
           socketRef.current = null
-          setIsLoading(false)
-          pendingRequestRef.current = false
+
+          if (shouldReconnect && pendingRequestRef.current) {
+            resetPendingRequest(
+              'Connection closed. Your request was interrupted. Please send it again.'
+            )
+          }
         }
 
-        if (shouldReconnect) {
+        if (shouldReconnect && isCurrentSocket) {
           reconnectTimer = setTimeout(() => {
             connectSocket()
           }, retryDelay)
@@ -373,7 +392,7 @@ const ChatUI = () => {
         socket.close()
       }
     }
-  }, [backendUrl, isGuest])
+  }, [backendUrl, isGuest, resetPendingRequest])
 
 
 
@@ -486,7 +505,11 @@ const ChatUI = () => {
     setError('')
     setIsLoading(true)
     pendingRequestRef.current = true
-    socket.send(JSON.stringify(message))
+    try {
+      socket.send(JSON.stringify(message))
+    } catch {
+      resetPendingRequest('Unable to send your message. Please try again.')
+    }
   }
 
   const handleNewChat = () => {
@@ -533,7 +556,11 @@ const ChatUI = () => {
     setError('')
     setIsLoading(true)
     pendingRequestRef.current = true
-    socket.send(JSON.stringify(message))
+    try {
+      socket.send(JSON.stringify(message))
+    } catch {
+      resetPendingRequest('Unable to send your message. Please try again.')
+    }
   }
 
   const renderResponse = (response: AIServiceResponse) => {

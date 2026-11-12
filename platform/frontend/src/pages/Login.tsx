@@ -1,7 +1,7 @@
 import { useContext, useState } from "react";
 import { assets } from "../assets/assets";
 import { useNavigate } from "react-router-dom";
-import { AppContext } from "../context/AppContext";
+import { AppContext } from "../context/AppContextDefinition";
 import { toast } from "react-toastify";
 import axios from "axios";
 
@@ -20,7 +20,8 @@ const Login = () => {
         setIsLoggedIn,
         getUserData,
         startGuestSession,
-        clearGuestState,
+        endGuestSession,
+        isGuest,
     } = context;
 
     // Controls whether the form is used for registration or login.
@@ -29,15 +30,40 @@ const Login = () => {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
 
-    const loginWithGoogle = () => {
-        window.location.href = backendUrl + "/api/oauth/google";
+    const endCurrentGuestSession = async (): Promise<boolean> => {
+        const guestToken = sessionStorage.getItem("studyquest_guest_token");
+
+        if (!guestToken) return true;
+
+        return await endGuestSession();
     };
 
-    const loginWithGitHub = () => {
-        window.location.href = backendUrl + "/api/oauth/github";
+    const loginWithGoogle = async () => {
+        const success = await endCurrentGuestSession();
+
+        if (success) {
+            window.location.href = backendUrl + "/api/oauth/google";
+        }
+    };
+
+    const loginWithGitHub = async () => {
+        const success = await endCurrentGuestSession();
+
+        if (success) {
+            window.location.href = backendUrl + "/api/oauth/github";
+        }
     };
 
     const handleGuestMode = async () => {
+        if (isGuest) {
+            navigate("/chat", { replace: true });
+            return;
+        }
+
+        const guestEnded = await endCurrentGuestSession();
+
+        if (!guestEnded) return;
+
         const success = await startGuestSession();
 
         if (success) {
@@ -48,14 +74,17 @@ const Login = () => {
     const onSubmitHandler = async (
         e: React.SubmitEvent<HTMLFormElement>
     ) => {
-
         e.preventDefault();
 
         try {
+            const guestEnded = await endCurrentGuestSession();
 
-            // Register a new user.
+            if (!guestEnded) {
+                toast.error("Unable to switch to your registered account. Please try again.");
+                return;
+            }
+
             if (state === "Sign Up!") {
-
                 const { data } = await axios.post(
                     backendUrl + "/api/auth/register",
                     { name, email, password },
@@ -63,20 +92,13 @@ const Login = () => {
                 );
 
                 if (data.success) {
-                    clearGuestState();
                     setIsLoggedIn(true);
                     getUserData();
                     navigate("/chat", { replace: true });
-
                 } else {
-
                     toast.error(data.message);
-
                 }
-
             } else {
-
-                // Login an existing user.
                 const { data } = await axios.post(
                     backendUrl + "/api/auth/login",
                     { email, password },
@@ -84,26 +106,19 @@ const Login = () => {
                 );
 
                 if (data.success) {
-                    clearGuestState();
                     setIsLoggedIn(true);
                     getUserData();
                     navigate("/chat", { replace: true });
-
                 } else {
-
                     toast.error(data.message);
-
                 }
             }
-
         } catch (error) {
-
             if (error instanceof Error) {
                 toast.error(error.message);
             } else {
                 toast.error("Something went wrong");
             }
-
         }
     };
 

@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { assets } from '../assets/assets'
 import { useNavigate } from 'react-router-dom'
-import { AppContext } from '../context/AppContext'
+import { AppContext } from '../context/AppContextDefinition'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 
@@ -48,27 +48,30 @@ const Navbar = () => {
 
   // Log out the current user and clear the global authentication state.
   const logout = async () => {
+      try {
+          axios.defaults.withCredentials = true;
 
-    try {
+          const { data } = await axios.post(
+              backendUrl + '/api/auth/logout'
+          );
 
-      axios.defaults.withCredentials = true;
+          if (!data.success) {
+              toast.error(data.message || "Unable to log out.");
+              return;
+          }
 
-      const {data} = await axios.post(backendUrl + '/api/auth/logout');
+          setIsLoggedIn(false);
+          setUserData(null);
+          navigate('/');
 
-      if(data.success){
-        setIsLoggedIn(false);
-        setUserData(null);
+      } catch (error: unknown) {
+          toast.error(
+              error instanceof Error
+                  ? error.message
+                  : "Something went wrong"
+          );
       }
-
-      navigate('/');
-
-      
-    } catch (error: unknown) {
-
-      toast.error(error instanceof Error ? error.message : "Something went wrong")
-      
-    }
-  }
+  };
 
   return (
     <div className='w-full flex justify-between items-center p-4 sm:p-6 sm:px-24 absolute top-0 bg-gray-800'>

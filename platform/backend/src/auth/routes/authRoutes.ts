@@ -9,8 +9,11 @@ import {
     verifyEmail
 } from '../controllers/authController.js';
 import userAuth, { userOrGuestAuth } from '../middleware/userAuth.js';
-import { createGuestSession,  endGuestSession, } from "../controllers/guestController.js";
-
+import {
+    createGuestSession,
+    validateGuestSession,
+    endGuestSession,
+} from "../controllers/guestController.js";
 
 
 const authRouter = express.Router();
@@ -35,6 +38,12 @@ authRouter.post('/send-reset-otp', sendResetOtp);
 authRouter.post('/reset-password', resetPassword);
 
 authRouter.post('/guest-session', createGuestSession);
+
+authRouter.get(
+    "/guest-session",
+    userOrGuestAuth,
+    validateGuestSession,
+);
 
 authRouter.delete(
     "/guest-session",

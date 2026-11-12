@@ -1,5 +1,5 @@
 
-import { useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
@@ -26,7 +26,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Conversation } from '../types/Conversation'
-import { AppContext } from '../context/AppContext'
+import { AppContext } from '../context/AppContextDefinition'
 import { assets } from '../assets/assets'
 import UploadFilesModal from './UploadFilesModal'
 import { connectGoogleDrive } from '../services/googleDriveService'
@@ -277,19 +277,19 @@ const handleConnectGoogleDrive = async () => {
     }
   }, [backendUrl, canAccessStudyData, refreshNotesKey, refreshStudyDataKey])
 
-  const fetchConversations = async () => {
-    try {
-      const { data } = await axios.get(
-        `${backendUrl}/api/studyquest/chat/history`,
-        { withCredentials: true },
-      )
+  const fetchConversations = useCallback(async () => {
+  try {
+    const { data } = await axios.get(
+      `${backendUrl}/api/studyquest/chat/history`,
+      { withCredentials: true },
+    )
 
-      setConversations(data.conversations ?? [])
-    } catch (error) {
-      console.error('Failed to load chat history:', error)
-      toast.error('Unable to load chat history.')
-    }
+    setConversations(data.conversations ?? [])
+  } catch (error) {
+    console.error('Failed to load chat history:', error)
+    toast.error('Unable to load chat history.')
   }
+}, [backendUrl])
 
   useEffect(() => {
     if (isLoggedIn || isGuest) {
@@ -297,7 +297,7 @@ const handleConnectGoogleDrive = async () => {
     } else {
       setConversations([])
     }
-  }, [isLoggedIn, isGuest, backendUrl, refreshChatHistoryKey])
+  }, [isLoggedIn, isGuest, fetchConversations, refreshChatHistoryKey])
 
   const handleLogout = async () => {
     try {

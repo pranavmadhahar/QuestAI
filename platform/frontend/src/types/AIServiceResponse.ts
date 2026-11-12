@@ -59,7 +59,7 @@ export interface TestEvaluation {
   feedback: string
 }
 
-export interface TestResultsData extends RecoveryMetadata {
+export interface TestResultsData {
   evaluations: TestEvaluation[]
   score: number
   question_count: number

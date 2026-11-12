@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef } from 'react'
 import { assets } from '../assets/assets'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
-import { AppContext } from '../context/AppContext'
+import { AppContext } from '../context/AppContextDefinition'
 import { toast } from 'react-toastify'
 
 const EmailVerify = () => {
@@ -22,7 +22,7 @@ const EmailVerify = () => {
 
   // Move focus to the next OTP input after entering a digit.
   const handleInput = (
-    e: React.ChangeEvent<HTMLInputElement>,
+    e: React.InputEvent<HTMLInputElement>,
     index: number
   ) => {
 

@@ -25,6 +25,7 @@ export interface ChatResponseMessage {
 export interface TestResponseMessage {
   type: 'test_response'
   session_id: string
+  conversation_id: string
   data: AIServiceResponse
 }
 
