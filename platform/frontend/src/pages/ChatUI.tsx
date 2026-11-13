@@ -72,7 +72,19 @@ const ChatUI = () => {
 
 
   useEffect(() => {
-    const wsUrl = backendUrl.replace(/^http/, 'ws')
+    let wsUrl: string
+
+    if (backendUrl) {
+      const wsProtocol = backendUrl.startsWith('https') ? 'wss' : 'ws'
+      const backendHost = backendUrl.replace(/^https?:\/\//, '').replace(/\/$/, '')
+
+      wsUrl = `${wsProtocol}://${backendHost}/ws`
+    } else {
+      const wsProtocol = window.location.protocol === 'https:' ? 'wss' : 'ws'
+
+      wsUrl = `${wsProtocol}://${window.location.host}/ws`
+    }
+
 
     const guestToken = isGuest
       ? sessionStorage.getItem('studyquest_guest_token')

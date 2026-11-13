@@ -69,7 +69,10 @@ SERVERS = {
     "fetch": {
         "transport": "stdio",
         "command": "uvx",
-        "args": ["mcp-server-fetch"]
+        "args": [
+            "--from", "mcp-server-fetch==2026.11.11",
+            "mcp-server-fetch",
+        ],
     },
     "memory": {
         "transport": "stdio",
@@ -85,7 +88,10 @@ SERVERS = {
     "arxiv": {
         "transport": "stdio",
         "command": "uvx",
-        "args": ["arxiv-mcp-server"],
+        "args": [
+            "--from", "arxiv-mcp-server==0.8.2",
+            "arxiv-mcp-server",
+        ],
     },
     "tavily": {
         "transport": "streamable_http",
@@ -98,18 +104,21 @@ SERVERS = {
     "wikipedia": {
         "transport": "stdio",
         "command": "uvx",
-        "args": ["wikipedia-mcp"],
+        "args": [
+            "--from", "wikipedia-mcp==2.0.1",
+            "wikipedia-mcp",
+        ],
     },
     "youtube": {
         "transport": "stdio",
         "command": "npx",
         "args": [
             "-y",
-            "@coyasong/youtube-mcp-server@latest"
+            "@coyasong/youtube-mcp-server@2.0.0",
         ],
         "env": {
             "YOUTUBE_API_KEY": os.getenv("YOUTUBE_API_KEY")
-        }
+        },
     },
     "github": {
         "transport": "streamable_http",
@@ -123,7 +132,7 @@ SERVERS = {
         "command": "npx",
         "args": [
             "-y",
-            "@modelcontextprotocol/server-sequential-thinking",
+            "@modelcontextprotocol/server-sequential-thinking@2.1.1",
         ],
     },
     "todo": {
@@ -131,8 +140,8 @@ SERVERS = {
         "command": "npx",
         "args": [
             "-y",
-            "@blizzy/mcp-task-manager"
-        ]
-    }
+            "@blizzy/mcp-task-manager@0.12.1",
+        ],
+    },
 
 }
