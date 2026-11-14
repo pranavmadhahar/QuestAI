@@ -14,22 +14,21 @@ type ChatComposerProps = {
 
 const ChatComposer = ({
   onSend,
-  onAttach,
   disabled = false,
-  placeholder = 'Ask anything about your studies...',
+  placeholder = "Explore, discover, research...",
 }: ChatComposerProps) => {
   const [message, setMessage] = useState('')
 
-const handleSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
-  event.preventDefault()
+  const handleSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault()
 
-  const trimmedMessage = message.trim()
+    const trimmedMessage = message.trim()
 
-  if (!trimmedMessage || disabled) return
+    if (!trimmedMessage || disabled) return
 
-  onSend(trimmedMessage)
-  setMessage('')
-}
+    onSend(trimmedMessage)
+    setMessage('')
+  }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -47,33 +46,14 @@ const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     160,
   )}px`
 }
-  return (
-    <form
-      onSubmit={handleSubmit}
-      className="w-full"
-    >
-      <div
-        className="flex items-end gap-2 rounded-2xl border border-zinc-700
-         bg-zinc-900 px-3 py-3 shadow-lg transition-colors
-          focus-within:border-zinc-500"
-      >
-        {/* Optional attachment action */}
-        {onAttach && (
-          <button
-            type="button"
-            onClick={onAttach}
-            disabled={disabled}
-            aria-label="Attach a file"
-            title="Attach a file"
-            className="flex h-9 w-9 shrink-0 items-center
-              justify-center rounded-xl text-xl text-zinc-400
-              hover:bg-zinc-800 hover:text-zinc-100
-              disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            +
-          </button>
-        )}
 
+  return (
+    <form onSubmit={handleSubmit} className="w-full">
+      <div
+        className="relative rounded-2xl border-0
+          bg-zinc-900 px-3 py-1.5 shadow-none
+          outline-none ring-0"
+      >
         {/* Message input */}
         <textarea
           value={message}
@@ -83,17 +63,16 @@ const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
           rows={1}
           disabled={disabled}
           aria-label="Message"
-          className="max-h-40 min-h-9 flex-1 resize-none 
-          overflow-y-auto border-0 bg-transparent py-2 
-          text-sm leading-5 text-zinc-100 
-          !outline-none !ring-0 !ring-offset-0 !shadow-none 
-          focus:!outline-none focus:!ring-0 focus:!ring-offset-0 
-          focus:!shadow-none focus-visible:!outline-none placeholder:text-zinc-500 
-          disabled:cursor-not-allowed disabled:opacity-50" 
-          />
-
-
-        
+          className="max-h-40 min-h-8 -mx-3 w-[calc(100%+1.5rem)] resize-none
+            overflow-y-auto border-0 bg-transparent
+            py-2 pl-4 pr-12 text-sm leading-6 text-zinc-100
+            caret-teal-400
+            outline-none ring-0! ring-offset-0! shadow-none!
+            focus:outline-none! focus:ring-0! focus:ring-offset-0!
+            focus:shadow-none! focus-visible:outline-none!
+            placeholder:text-zinc-500
+            disabled:cursor-not-allowed disabled:opacity-50"
+        />
 
         {/* Send button */}
         <button
@@ -101,14 +80,14 @@ const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
           disabled={disabled || !message.trim()}
           aria-label="Send message"
           title="Send message"
-          className="flex h-9 w-9 shrink-0 items-center
-            justify-center rounded-xl bg-teal-500
-            text-lg font-semibold text-zinc-950
+          className="absolute bottom-3 right-3 flex h-8 w-8
+            items-center justify-center rounded-xl bg-teal-500
+            text-xl font-bold text-zinc-950
             transition-colors hover:bg-teal-400
             disabled:cursor-not-allowed disabled:bg-zinc-700
             disabled:text-zinc-500"
         >
-          ↑
+          ⏶
         </button>
       </div>
 

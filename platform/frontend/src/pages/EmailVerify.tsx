@@ -87,9 +87,9 @@ const EmailVerify = () => {
         toast.success(data.message)
 
         // Refresh user data so the verified status is updated globally.
-        getUserData()
+        await getUserData()
 
-        navigate('/')
+        navigate('/chat', { replace: true })
 
       } else {
 
@@ -116,47 +116,59 @@ const EmailVerify = () => {
       userData &&
       userData.isAccountVerified
     ) {
-      navigate('/')
+      navigate('/chat', { replace: true })
     }
 
   }, [isLoggedIn, userData, navigate])
 
 
-  return (
-    <div className='flex items-center justify-center min-h-screen bg-gradient-to-br from-blue-200 to-purple-400'>
 
+  return (
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#090a0b] px-5 py-16 text-zinc-100">
+
+      {/* Subtle ambient background lighting */}
+      <div className="pointer-events-none absolute -left-40 top-1/4 h-96 w-96 rounded-full bg-teal-500/[0.04] blur-[120px]" />
+      <div className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-teal-500/[0.035] blur-[120px]" />
+
+      {/* Branding */}
       <img
-        onClick={() => navigate('/')}
+        onClick={() => navigate('/login')}
         src={assets.logo}
-        alt=""
-        className='absolute left-5 sm:left-20 top-5 w-28 sm:w-32 cursor-pointer'
+        alt="QuestAI"
+        className="absolute left-6 top-6 h-10 w-10 cursor-pointer object-contain sm:left-10 sm:top-8"
       />
 
+      {/* Verification card */}
       <form
         onSubmit={onSubmitHandler}
-        className='bg-slate-900 p-8 rounded-lg shadow-lg w-96 text-sm'
+        className="relative w-full max-w-md rounded-2xl border border-zinc-700/70 bg-[#141619]/95 p-7 shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:p-9"
       >
 
-        <h1 className='text-white text-2xl font-semibold text-center mb-4'>
-          Email Verify OTP
-        </h1>
+        <div className="mb-8 text-center">
+          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+            Verify your email
+          </h1>
 
-        <p className='text-center mb-6 text-indigo-300'>
-          Enter the six digit code sent to your email id.
-        </p>
+          <p className="mt-3 text-sm leading-6 text-zinc-400">
+            Enter the six-digit verification code sent to your email address.
+          </p>
+        </div>
 
+        {/* OTP inputs */}
         <div
-          className='flex justify-between mb-8'
+          className="mb-8 flex justify-between gap-2"
           onPaste={handlePaste}
         >
-
           {Array(6).fill(0).map((_, index) => (
             <input
-              type='text'
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
               maxLength={1}
               key={index}
               required
-              className='w-12 h-12 bg-[#333A5C] text-white text-center text-xl rounded-md'
+              aria-label={`Verification digit ${index + 1}`}
+              className="h-12 min-w-0 w-12 rounded-xl border border-zinc-700/70 bg-zinc-900/80 text-center text-xl font-semibold text-zinc-100 outline-none transition-all duration-200 focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/20"
               ref={element => {
                 inputRefs.current[index] = element
               }}
@@ -164,17 +176,20 @@ const EmailVerify = () => {
               onKeyDown={(e) => handleKeyDown(e, index)}
             />
           ))}
-
         </div>
 
-        <button className='w-full py-3 bg-gradient-to-r from-indigo-500 to-indigo-900 text-white rounded-full cursor-pointer'>
+        {/* Verify button */}
+        <button
+          type="submit"
+          className="w-full rounded-xl border border-teal-400/30 bg-teal-500/15 py-3 text-sm font-semibold text-teal-300 transition-all duration-200 hover:border-teal-400/50 hover:bg-teal-500/25 hover:text-teal-200 active:bg-teal-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141619]"
+        >
           Verify Email
         </button>
 
       </form>
-
-    </div>
+    </main>
   )
+
 }
 
 export default EmailVerify

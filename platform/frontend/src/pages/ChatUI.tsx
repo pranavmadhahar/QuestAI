@@ -42,6 +42,7 @@ const ChatUI = () => {
   const activeTestSessionIdRef = useRef<string | null>(null)
   const activeAssistantMessageIdRef = useRef<string | null>(null)
 
+
   const ragProgressRef = useRef(new Map<number, string[]>());
 
   const context = useContext(AppContext)
@@ -50,7 +51,9 @@ const ChatUI = () => {
     throw new Error('ChatUI must be used within AppContextProvider')
   }
 
-  const { backendUrl, isLoggedIn, isGuest } = context
+  const { backendUrl, isLoggedIn, isGuest, userData } = context
+
+  const firstName = userData?.name?.trim().split(/\s+/)[0];
 
   const resetPendingRequest = useCallback((errorMessage?: string) => {
     const activeId = activeAssistantMessageIdRef.current
@@ -459,8 +462,8 @@ const ChatUI = () => {
     }
   }
 
-  
-  
+
+
   const handleDeleteConversation = async (conversationId: string) => {
     if (pendingRequestRef.current) {
       setError('Wait for the current response to finish before deleting a chat.')
@@ -659,33 +662,60 @@ const ChatUI = () => {
           collapsed ? 'ml-[68px]' : 'ml-[260px]'
         }`}
       >
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          {messages.map((message) => (
-            <div
-              key={message.id}
-              className={`mx-auto max-w-3xl ${
-                message.role === 'user' ? 'text-right' : 'text-left'
-              }`}
-            >
-              <span className="mb-1 block text-xs text-zinc-500">
-                {message.role === 'user' ? 'You' : 'Assistant'}
-              </span>
 
-              {message.role === 'user' ? (
-                <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
-                  {message.content}
-                </p>
-              ) : 'response' in message ? (
-                renderResponse(message.response)
-              ) : (
-                <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
-                  {message.streamingText || (
-                    <span className="text-zinc-500">Thinking...</span>
-                  )}
-                </p>
-              )}
+        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+          {messages.length === 0 ? (
+            <div className="flex min-h-full flex-col items-center justify-center px-6 text-center">
+
+              <p className="text-lg font-medium text-zinc-100">
+                {isGuest ? 'Your' : 'Your next'}{' '}
+                <span className="font-orbitron text-teal-400">Quest</span>
+                {' begins here'}
+                {!isGuest && firstName ? `, ${firstName}` : ''}.
+              </p>
+
+              <h1 className="mt-4 text-3xl font-medium tracking-tight text-zinc-100">
+                Where will your curiosity take you?
+              </h1>
+
+              <p className="mt-3 text-lg text-zinc-100">
+                Every <span className="font-orbitron text-teal-400">Quest</span> leads somewhere...
+              </p>
+
+              <p className="mt-4 max-w-md text-sm leading-7 text-zinc-400">
+                Ask a question, explore an idea, or bring something you're learning.
+                Let's discover it together.
+              </p>
+
             </div>
-        ))}
+          ) : (
+            messages.map((message) => (
+              <div
+                key={message.id}
+                className={`mx-auto max-w-3xl ${
+                  message.role === 'user' ? 'text-right' : 'text-left'
+                }`}
+              >
+                <span className="mb-1 block text-xs text-zinc-500">
+                  {message.role === 'user' ? 'You' : 'Assistant'}
+                </span>
+
+                {message.role === 'user' ? (
+                  <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
+                    {message.content}
+                  </p>
+                ) : 'response' in message ? (
+                  renderResponse(message.response)
+                ) : (
+                  <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
+                    {message.streamingText || (
+                      <span className="text-zinc-500">Thinking...</span>
+                    )}
+                  </p>
+                )}
+              </div>
+            ))
+          )}
 
           {isLoading &&
             !messages.some(

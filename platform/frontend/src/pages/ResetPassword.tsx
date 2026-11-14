@@ -179,36 +179,45 @@ const ResetPassword = () => {
   }
 
 
-  return (
-    <div className='flex items-center justify-center min-h-screen bg-gradient-to-br from-blue-200 to-purple-400'>
 
+  return (
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-[#090a0b] px-5 py-16 text-zinc-100">
+
+      {/* Subtle ambient background lighting */}
+      <div className="pointer-events-none absolute -left-40 top-1/4 h-96 w-96 rounded-full bg-teal-500/[0.04] blur-[120px]" />
+      <div className="pointer-events-none absolute -right-40 bottom-0 h-96 w-96 rounded-full bg-teal-500/[0.035] blur-[120px]" />
+
+      {/* Branding */}
       <img
-        onClick={() => navigate('/')}
+        onClick={() => navigate('/login')}
         src={assets.logo}
-        alt=""
-        className='absolute left-5 sm:left-20 top-5 w-28 sm:w-32 cursor-pointer'
+        alt="QuestAI"
+        className="absolute left-6 top-6 h-10 w-10 cursor-pointer object-contain sm:left-10 sm:top-8"
       />
 
       {/* Step 1: Enter email address and request a reset OTP. */}
-      {!isEmailSent &&
-
+      {!isEmailSent && (
         <form
           onSubmit={onSubmitEmail}
-          className='bg-slate-900 p-8 rounded-lg shadow-lg w-96 text-sm'
+          className="relative w-full max-w-md rounded-2xl border border-zinc-700/70 bg-[#141619]/95 p-7 shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:p-9"
         >
+          <div className="mb-8 text-center">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+              Reset Password
+            </h1>
 
-          <h1 className='text-white text-2xl font-semibold text-center mb-4'>
-            Reset Password
-          </h1>
+            <p className="mt-3 text-sm leading-6 text-zinc-400">
+              Enter your registered email address to receive a reset code.
+            </p>
+          </div>
 
-          <p className='text-center mb-6 text-indigo-300'>
-            Enter your registered email address.
-          </p>
+          <label className="mb-2 block text-xs font-medium text-zinc-300">
+            Email
+          </label>
 
-          <div className='mb-4 flex items-center gap-3 w-full px-5 py-2.5 rounded-full bg-[#333A5C]'>
-
+          <div className="flex items-center gap-3 rounded-xl border border-zinc-700/70 bg-zinc-900/80 px-4 py-3.5 transition-all duration-200 focus-within:border-teal-500/60 focus-within:ring-1 focus-within:ring-teal-500/20">
             <img
-              className='w-3 h-3'
+              className="h-4 w-4 opacity-60"
               src={assets.mail_icon}
               alt=""
             />
@@ -216,51 +225,53 @@ const ResetPassword = () => {
             <input
               type="email"
               value={email}
-              placeholder='Email Id'
-              className='bg-transparent outline-none text-white'
+              placeholder="Enter your email"
+              autoComplete="email"
+              className="w-full bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 outline-none"
               onChange={e => setEmail(e.target.value)}
               required
             />
-
           </div>
 
           <button
-            className='w-full py-2.5 bg-gradient-to-r from-indigo-500 to-indigo-900 text-white rounded-full mt-3 cursor-pointer'
+            type="submit"
+            className="mt-6 w-full rounded-xl border border-teal-400/30 bg-teal-500/15 py-3 text-sm font-semibold text-teal-300 transition-all duration-200 hover:border-teal-400/50 hover:bg-teal-500/25 hover:text-teal-200 active:bg-teal-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141619]"
           >
-            Submit
+            Send Reset Code
           </button>
-
         </form>
-      }
+      )}
 
       {/* Step 2: Enter the six-digit OTP sent to the email. */}
-      {!isOtpSubmitted && isEmailSent &&
-
+      {!isOtpSubmitted && isEmailSent && (
         <form
           onSubmit={onSubmitOtp}
-          className='bg-slate-900 p-8 rounded-lg shadow-lg w-96 text-sm'
+          className="relative w-full max-w-md rounded-2xl border border-zinc-700/70 bg-[#141619]/95 p-7 shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:p-9"
         >
+          <div className="mb-8 text-center">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+              Verify Reset Code
+            </h1>
 
-          <h1 className='text-white text-2xl font-semibold text-center mb-4'>
-            Reset Password OTP
-          </h1>
-
-          <p className='text-center mb-6 text-indigo-300'>
-            Enter the six digit code sent to your email id.
-          </p>
+            <p className="mt-3 text-sm leading-6 text-zinc-400">
+              Enter the six-digit code sent to your email address.
+            </p>
+          </div>
 
           <div
-            className='flex justify-between mb-8'
+            className="mb-8 flex justify-between gap-2"
             onPaste={handlePaste}
           >
-
             {Array(6).fill(0).map((_, index) => (
               <input
-                type='text'
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
                 maxLength={1}
                 key={index}
                 required
-                className='w-12 h-12 bg-[#333A5C] text-white text-center text-xl rounded-md'
+                aria-label={`Verification digit ${index + 1}`}
+                className="h-12 min-w-0 w-12 rounded-xl border border-zinc-700/70 bg-zinc-900/80 text-center text-xl font-semibold text-zinc-100 outline-none transition-all duration-200 focus:border-teal-500/60 focus:ring-1 focus:ring-teal-500/20"
                 ref={element => {
                   inputRefs.current[index] = element
                 }}
@@ -268,38 +279,40 @@ const ResetPassword = () => {
                 onKeyDown={(e) => handleKeyDown(e, index)}
               />
             ))}
-
           </div>
 
           <button
-            className='w-full py-2.5 bg-gradient-to-r from-indigo-500 to-indigo-900 text-white rounded-full cursor-pointer'
+            type="submit"
+            className="w-full rounded-xl border border-teal-400/30 bg-teal-500/15 py-3 text-sm font-semibold text-teal-300 transition-all duration-200 hover:border-teal-400/50 hover:bg-teal-500/25 hover:text-teal-200 active:bg-teal-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141619]"
           >
-            Submit
+            Verify Code
           </button>
-
         </form>
-      }
+      )}
 
       {/* Step 3: Enter and submit the new password. */}
-      {isOtpSubmitted && isEmailSent &&
-
+      {isOtpSubmitted && isEmailSent && (
         <form
           onSubmit={onSubmitNewPassword}
-          className='bg-slate-900 p-8 rounded-lg shadow-lg w-96 text-sm'
+          className="relative w-full max-w-md rounded-2xl border border-zinc-700/70 bg-[#141619]/95 p-7 shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:p-9"
         >
+          <div className="mb-8 text-center">
+            <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+              New Password
+            </h1>
 
-          <h1 className='text-white text-2xl font-semibold text-center mb-4'>
-            New Password
-          </h1>
+            <p className="mt-3 text-sm leading-6 text-zinc-400">
+              Choose a new password for your account.
+            </p>
+          </div>
 
-          <p className='text-center mb-6 text-indigo-300'>
-            Enter new password below.
-          </p>
+          <label className="mb-2 block text-xs font-medium text-zinc-300">
+            New password
+          </label>
 
-          <div className='mb-4 flex items-center gap-3 w-full px-5 py-2.5 rounded-full bg-[#333A5C]'>
-
+          <div className="flex items-center gap-3 rounded-xl border border-zinc-700/70 bg-zinc-900/80 px-4 py-3.5 transition-all duration-200 focus-within:border-teal-500/60 focus-within:ring-1 focus-within:ring-teal-500/20">
             <img
-              className='w-3 h-3'
+              className="h-4 w-4 opacity-60"
               src={assets.lock_icon}
               alt=""
             />
@@ -307,25 +320,26 @@ const ResetPassword = () => {
             <input
               type="password"
               value={newPassword}
-              placeholder='Password'
-              className='bg-transparent outline-none text-white'
+              placeholder="Enter your new password"
+              autoComplete="new-password"
+              className="w-full bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 outline-none"
               onChange={e => setNewPassword(e.target.value)}
               required
             />
-
           </div>
 
           <button
-            className='w-full py-2.5 bg-gradient-to-r from-indigo-500 to-indigo-900 text-white rounded-full mt-3 cursor-pointer'
+            type="submit"
+            className="mt-6 w-full rounded-xl border border-teal-400/30 bg-teal-500/15 py-3 text-sm font-semibold text-teal-300 transition-all duration-200 hover:border-teal-400/50 hover:bg-teal-500/25 hover:text-teal-200 active:bg-teal-500/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141619]"
           >
-            Submit
+            Reset Password
           </button>
-
         </form>
-      }
+      )}
 
-    </div>
+    </main>
   )
+
 }
 
 export default ResetPassword

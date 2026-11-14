@@ -2,10 +2,11 @@
 import { createContext } from "react";
 import type { RagProgressMessage } from "../types/WebSocketMessage";
 
-interface UserData {
+export interface UserData {
     name: string;
     email: string;
     isAccountVerified: boolean;
+    hasPassword: boolean;
 }
 
 interface AppContextType {

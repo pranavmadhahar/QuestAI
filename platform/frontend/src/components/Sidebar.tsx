@@ -1,10 +1,9 @@
 
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import {
-  ChevronDown,
   ChevronRight,
   CircleHelp,
   FileText,
@@ -19,7 +18,6 @@ import {
   PanelLeftClose,
   Plus,
   RefreshCw,
-  Settings,
   Trash2,
   UserRound,
   Upload,
@@ -104,6 +102,9 @@ const Sidebar = ({
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [showDriveConfirmation, setShowDriveConfirmation] = useState(false)
   const [driveConnecting, setDriveConnecting] = useState(false)
+  const [showAccountMenu, setShowAccountMenu] = useState(false)
+
+  const accountMenuRef = useRef<HTMLDivElement>(null)
   
 
 
@@ -154,42 +155,67 @@ const Sidebar = ({
   }, [location.pathname, location.search, navigate])
 
 
+  useEffect(() => {
+    if (!showAccountMenu) return
+
+    const handleOutsideClick = (event: PointerEvent) => {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(event.target as Node)
+      ) {
+        setShowAccountMenu(false)
+      }
+    }
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowAccountMenu(false)
+      }
+    }
+
+    document.addEventListener('pointerdown', handleOutsideClick)
+    document.addEventListener('keydown', handleEscape)
+
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsideClick)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [showAccountMenu])
+
+  useEffect(() => {
+    if (collapsed) {
+      setShowAccountMenu(false)
+    }
+  }, [collapsed])
+
+
   const handleGoogleDriveClick = () => {
     setActiveItem('Google Drive')
-
-    if (collapsed) {
-      onToggle()
-    }
-
     setShowDriveConfirmation(true)
-}
-
-const handleConnectGoogleDrive = async () => {
-  try {
-    setDriveConnecting(true)
-
-    const result = await connectGoogleDrive(backendUrl)
-
-    if (result.status === 'authorization_required') {
-      window.location.assign(result.authorization_url)
-      return
-    }
-
-    if (result.status === 'already_connected') {
-      toast.success('Google Drive is already connected.')
-      setShowDriveConfirmation(false)
-    }
-  } catch (error) {
-    console.error('Google Drive connection failed:', error)
-    toast.error('Unable to connect Google Drive.')
-  } finally {
-    setDriveConnecting(false)
   }
-}
 
+  const handleConnectGoogleDrive = async () => {
+    try {
+      setDriveConnecting(true)
 
+      const result = await connectGoogleDrive(backendUrl)
 
+      if (result.status === 'authorization_required') {
+        window.location.assign(result.authorization_url)
+        return
+      }
 
+      if (result.status === 'already_connected') {
+        toast.success('Google Drive is already connected.')
+        setShowDriveConfirmation(false)
+      }
+    } catch (error) {
+      console.error('Google Drive connection failed:', error)
+      toast.error('Unable to connect Google Drive.')
+    } finally {
+      setDriveConnecting(false)
+    }
+  }
 
 
   useEffect(() => {
@@ -234,6 +260,7 @@ const handleConnectGoogleDrive = async () => {
       cancelled = true
     }
   }, [backendUrl, canAccessStudyData, refreshDomainsKey, refreshStudyDataKey])
+
 
   useEffect(() => {
     let cancelled = false
@@ -319,9 +346,30 @@ const handleConnectGoogleDrive = async () => {
       setDomains([])
       setShowNotes(false)
       setNotes([])
-      navigate('/')
+      navigate('/login', { replace: true })
     } catch {
       toast.error('Logout failed. Please try again.')
+    }
+  }
+
+  const handleSendVerificationOtp = async () => {
+    try {
+      const { data } = await axios.post(
+        `${backendUrl}/api/auth/send-verify-otp`,
+        {},
+        { withCredentials: true },
+      )
+
+      if (data.success) {
+        setShowAccountMenu(false)
+        toast.success(data.message)
+        navigate('/email-verify')
+      } else {
+        toast.error(data.message || 'Unable to send verification code.')
+      }
+    } catch (error) {
+      console.error('Failed to send verification OTP:', error)
+      toast.error('Unable to send verification code.')
     }
   }
 
@@ -329,7 +377,7 @@ const handleConnectGoogleDrive = async () => {
     const success = await endGuestSession()
 
     if (success) {
-      navigate('/', { replace: true })
+      navigate('/login', { replace: true })
     }
   }
 
@@ -433,11 +481,13 @@ const handleConnectGoogleDrive = async () => {
           title={subdomain.name}
           className="flex min-w-0 w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left text-xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
         >
-          {isExpanded ? (
-            <ChevronDown size={13} className="shrink-0" />
-          ) : (
-            <ChevronRight size={13} className="shrink-0" />
-          )}
+          <ChevronRight
+            size={15}
+            strokeWidth={1.8}
+            className={`shrink-0 transition-transform duration-200 ${
+              isExpanded ? 'rotate-90' : ''
+            }`}
+          />
 
           {isExpanded ? (
             <FolderOpen size={15} className="shrink-0 text-teal-300" />
@@ -472,11 +522,13 @@ const handleConnectGoogleDrive = async () => {
           title={domain.name}
           className="flex min-w-0 w-full items-center gap-1.5 rounded-lg px-2 py-2 text-left text-sm text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
         >
-          {isExpanded ? (
-            <ChevronDown size={14} className="shrink-0" />
-          ) : (
-            <ChevronRight size={14} className="shrink-0" />
-          )}
+          <ChevronRight
+            size={15}
+            strokeWidth={1.8}
+            className={`shrink-0 transition-transform duration-200 ${
+              isExpanded ? 'rotate-90' : ''
+            }`}
+          />
 
           {isExpanded ? (
             <FolderOpen size={16} className="shrink-0 text-teal-300" />
@@ -563,12 +615,11 @@ const handleConnectGoogleDrive = async () => {
                   setActiveItem('New Chat')
                   onNewChat()
                 }}
-                aria-label="StudyQuest home"
+                aria-label="QuestAI home"
                 className="min-w-0"
               >
-                <span className="text-lg font-semibold tracking-tight">
-                  <span className="text-zinc-50">Study</span>
-                  <span className="text-teal-300">Quest</span>
+                <span className="whitespace-nowrap font-orbitron text-lg font-semibold tracking-normal">
+                  <span className="text-zinc-50">Quest</span><span className="text-teal-300">AI</span>
                 </span>
               </button>
 
@@ -621,9 +672,13 @@ const handleConnectGoogleDrive = async () => {
                     <span className="flex-1 text-left">{label}</span>
                   )}
                   {!collapsed && (
-                    <span className="text-xs">
-                      {showChatHistory ? '⌄' : '›'}
-                    </span>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.8}
+                      className={`shrink-0 transition-transform duration-200 ${
+                        showChatHistory ? 'rotate-90' : ''
+                      }`}
+                    />
                   )}
                 </button>
               ) : label === 'My Domains' ? (
@@ -646,9 +701,13 @@ const handleConnectGoogleDrive = async () => {
                     <span className="flex-1 text-left">{label}</span>
                   )}
                   {!collapsed && (
-                    <span className="text-xs">
-                      {showDomains ? '⌄' : '›'}
-                    </span>
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.8}
+                      className={`shrink-0 transition-transform duration-200 ${
+                        showDomains ? 'rotate-90' : ''
+                      }`}
+                    />
                   )}
                 </button>
               ) : label === 'My Notes' ? (
@@ -671,9 +730,13 @@ const handleConnectGoogleDrive = async () => {
                     <span className="flex-1 text-left">{label}</span>
                   )}
                   {!collapsed && (
-                    showNotes
-                      ? <ChevronDown size={15} />
-                      : <ChevronRight size={15} />
+                    <ChevronRight
+                      size={15}
+                      strokeWidth={1.8}
+                      className={`shrink-0 transition-transform duration-200 ${
+                        showNotes ? 'rotate-90' : ''
+                      }`}
+                    />
                   )}
                 </button>
               ) : label === 'Google Drive' ? (
@@ -703,49 +766,6 @@ const handleConnectGoogleDrive = async () => {
                       ? () => setShowUploadModal(true)
                         : undefined,
                 )
-              )}
-
-              {label === 'Google Drive' &&
-                showDriveConfirmation &&
-                !collapsed && (
-                  <div className="mx-2 mt-2 space-y-3 rounded-lg border
-                    border-zinc-800 bg-zinc-900 p-3">
-                    <div className="flex items-center gap-2">
-                      <HardDrive size={17} className="text-teal-300" />
-                      <p className="text-sm font-medium text-zinc-100">
-                        Connect Google Drive?
-                      </p>
-                    </div>
-
-                    <p className="text-xs leading-relaxed text-zinc-400">
-                      Authorize StudyQuest to access your Google Drive
-                      through a secure connection.
-                    </p>
-
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        disabled={driveConnecting}
-                        onClick={() => setShowDriveConfirmation(false)}
-                        className="rounded-md px-3 py-1.5 text-xs
-                          text-zinc-400 hover:bg-zinc-800
-                          hover:text-zinc-100 disabled:opacity-50"
-                      >
-                        Cancel
-                      </button>
-
-                      <button
-                        type="button"
-                        disabled={driveConnecting}
-                        onClick={() => void handleConnectGoogleDrive()}
-                        className="rounded-md bg-teal-600 px-3 py-1.5
-                          text-xs font-medium text-white
-                          hover:bg-teal-500 disabled:opacity-50"
-                      >
-                        {driveConnecting ? 'Connecting...' : 'Yes, connect'}
-                      </button>
-                    </div>
-                  </div>
               )}
 
               {label === 'Chat History' &&
@@ -912,16 +932,23 @@ const handleConnectGoogleDrive = async () => {
         </nav>
 
         {/* Account actions */}
-        <div className="shrink-0 space-y-1 border-t border-zinc-800 p-2">
+        <div className="shrink-0 border-t border-zinc-800 p-2">
           {isLoggedIn ? (
-            <>
+            <div ref={accountMenuRef} className="relative">
               <button
                 type="button"
-                onClick={() => setActiveItem('My Account')}
+                disabled={collapsed}
+                onClick={() => {
+                  if (collapsed) return
+                  setShowAccountMenu((previous) => !previous)
+                }}
+                aria-expanded={!collapsed && showAccountMenu}
+                aria-haspopup="menu"
                 title={collapsed ? displayName || 'My Account' : undefined}
                 className={`flex h-10 w-full items-center gap-3
                   rounded-lg px-2 text-sm text-zinc-300
                   transition-colors hover:bg-zinc-800
+                  disabled:cursor-not-allowed disabled:hover:bg-transparent
                   ${collapsed ? 'justify-center' : ''}`}
               >
                 <span
@@ -934,15 +961,79 @@ const handleConnectGoogleDrive = async () => {
                 </span>
 
                 {!collapsed && (
-                  <span className="min-w-0 truncate">
-                    {displayName || 'My Account'}
-                  </span>
+                  <>
+                    <span className="min-w-0 flex-1 truncate text-left">
+                      {displayName || 'My Account'}
+                    </span>
+                    <ChevronRight
+                      size={15}
+                      className={`transition-transform duration-200 ${
+                        showAccountMenu ? '-rotate-90' : 'rotate-0'
+                      }`}
+                    />
+                  </>
                 )}
               </button>
 
-              {renderItem('Settings', Settings)}
-              {renderItem('Logout', LogOut, handleLogout)}
-            </>
+              {showAccountMenu && (
+                <div
+                  role="menu"
+                  className="absolute bottom-full left-0 z-50 mb-2
+                    w-full rounded-lg border border-zinc-700
+                    bg-zinc-900 p-1.5 shadow-xl"
+                >
+                  {!isGuest && userData?.hasPassword && (
+                    <>
+                      {!userData.isAccountVerified && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void handleSendVerificationOtp()}
+                          className="w-full rounded-md px-3 py-2
+                            text-left text-sm text-zinc-300
+                            transition-colors hover:bg-zinc-800
+                            hover:text-teal-300"
+                        >
+                          Verify Email
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setShowAccountMenu(false)
+                          navigate('/reset-password')
+                        }}
+                        className="w-full rounded-md px-3 py-2
+                          text-left text-sm text-zinc-300
+                          transition-colors hover:bg-zinc-800
+                          hover:text-teal-300"
+                      >
+                        Reset Password
+                      </button>
+
+                      <div className="my-1 border-t border-zinc-800" />
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowAccountMenu(false)
+                      void handleLogout()
+                    }}
+                    className="w-full rounded-md px-3 py-2
+                      text-left text-sm text-zinc-300
+                      transition-colors hover:bg-zinc-800
+                      hover:text-red-400"
+                  >
+                    Logout
+                  </button>
+                </div>
+              )}
+            </div>
           ) : isGuest ? (
             <>
               {renderItem('Guest Session', UserRound)}
@@ -958,7 +1049,70 @@ const handleConnectGoogleDrive = async () => {
             </>
           )}
         </div>
+
       </aside>
+
+      {showDriveConfirmation && (
+        <div
+          className="fixed inset-0 z-50 flex items-center
+            justify-center bg-black/60 p-4 backdrop-blur-sm"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="drive-modal-title"
+            className="w-full max-w-sm space-y-4 rounded-xl
+              border border-zinc-700 bg-zinc-900 p-6
+              shadow-2xl"
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center
+                justify-center rounded-lg bg-teal-500/10">
+                <HardDrive size={20} className="text-teal-300" />
+              </div>
+
+              <h2
+                id="drive-modal-title"
+                className="text-base font-semibold text-zinc-100"
+              >
+                Connect Google Drive?
+              </h2>
+            </div>
+
+            <p className="text-sm leading-relaxed text-zinc-400">
+              Authorize QuestAI to access your Google Drive
+              through a secure connection.
+            </p>
+
+            <div className="flex justify-end gap-3 pt-2">
+              <button
+                type="button"
+                disabled={driveConnecting}
+                onClick={() => setShowDriveConfirmation(false)}
+                className="rounded-lg px-4 py-2 text-sm
+                  text-zinc-400 transition-colors
+                  hover:bg-zinc-800 hover:text-zinc-100
+                  disabled:opacity-50"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={driveConnecting}
+                onClick={() => void handleConnectGoogleDrive()}
+                className="rounded-lg border border-teal-400/30
+                  bg-teal-500/15 px-4 py-2 text-sm
+                  font-medium text-teal-300
+                  transition-colors hover:bg-teal-500/25
+                  hover:text-teal-200 disabled:opacity-50"
+              >
+                {driveConnecting ? 'Connecting...' : 'Yes, connect'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showUploadModal && (
         <UploadFilesModal

@@ -1,11 +1,10 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom'
 
 import { ToastContainer } from 'react-toastify'
 
 import ProtectedRoute from './components/ProtectedRoute'
 
-const Home = lazy(() => import('./pages/Home'))
 const Login = lazy(() => import('./pages/Login'))
 const EmailVerify = lazy(() => import('./pages/EmailVerify'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
@@ -26,7 +25,7 @@ const App = () => {
         }
       >
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<Login />} />
           <Route path="/email-verify" element={<EmailVerify />} />
           <Route path="/reset-password" element={<ResetPassword />} />

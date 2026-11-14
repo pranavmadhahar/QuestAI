@@ -3,6 +3,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 import type { RagProgressMessage } from "../types/WebSocketMessage";
 import { AppContext } from "./AppContextDefinition";
+import type { UserData } from "./AppContextDefinition";
 
 axios.interceptors.request.use((config) => {
     const guestToken = sessionStorage.getItem("studyquest_guest_token");
@@ -22,11 +23,7 @@ export const AppContextProvider = ({
     const backendUrl = import.meta.env.VITE_BACKEND_URL;
 
     const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [userData, setUserData] = useState<{
-        name: string;
-        email: string;
-        isAccountVerified: boolean;
-    } | null>(null);
+    const [userData, setUserData] = useState<UserData | null>(null);
 
     const [isGuest, setIsGuest] = useState(false);
     const [isAuthLoading, setIsAuthLoading] = useState(true);

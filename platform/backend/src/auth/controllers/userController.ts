@@ -11,7 +11,15 @@ export const getUserData = async (req: Request, res: Response) => {
         const userId = req.user!.id; 
 
         const user = await pool.query(
-            "SELECT id, name, is_account_verified FROM common.users WHERE id = $1",
+            `
+            SELECT
+                id,
+                name,
+                is_account_verified,
+                password_hash IS NOT NULL AS has_password
+            FROM common.users
+            WHERE id = $1
+            `,
             [userId]
         );
 
@@ -21,14 +29,12 @@ export const getUserData = async (req: Request, res: Response) => {
 
         // Return only the user fields needed by the frontend.
         // Avoid sending sensitive fields such as the password or OTPs.
-        const userName = user.rows[0].name;
-        const isAccountVerified = user.rows[0].is_account_verified
-
         res.json({
             success: true,
             userData: {
-                name: userName,
-                isAccountVerified: isAccountVerified
+                name: user.rows[0].name,
+                isAccountVerified: user.rows[0].is_account_verified,
+                hasPassword: user.rows[0].has_password
             }
         });
         

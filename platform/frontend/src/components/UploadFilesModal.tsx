@@ -51,13 +51,13 @@ function UploadFilesModal({
   onClose,
   onUploaded,
 }: UploadFilesModalProps) {
-  const context = useContext(AppContext);
+  const context = useContext(AppContext)
 
   if (!context) {
-    throw new Error("UploadFilesModal must be used within AppContextProvider");
+    throw new Error('UploadFilesModal must be used within AppContextProvider')
   }
 
-  const { backendUrl, isLoggedIn, isGuest, trackFileUpload } = context;
+  const { backendUrl, isLoggedIn, isGuest, trackFileUpload } = context
 
   const [domains, setDomains] = useState<DomainNode[]>([])
   const [domainId, setDomainId] = useState('')
@@ -134,22 +134,21 @@ function UploadFilesModal({
     setUploading(true)
 
     try {
-          const { data } = await axios.post<{
-              file: {
-                  id: number;
-                  name: string;
-              };
-          }>(
-              `${backendUrl}/api/studyquest/files/`,
-              formData,
-              { withCredentials: true },
-          );
+      const { data } = await axios.post<{
+        file: {
+          id: number
+          name: string
+        }
+      }>(
+        `${backendUrl}/api/studyquest/files/`,
+        formData,
+        { withCredentials: true },
+      )
 
-          trackFileUpload(data.file.id, data.file.name);
+      trackFileUpload(data.file.id, data.file.name)
 
-          onUploaded();
-          onClose();
-
+      onUploaded()
+      onClose()
     } catch (error: unknown) {
       if (axios.isAxiosError(error)) {
         toast.error(
@@ -165,7 +164,7 @@ function UploadFilesModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !uploading) {
           onClose()
@@ -176,16 +175,18 @@ function UploadFilesModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="upload-modal-title"
-        className="w-full max-w-lg rounded-2xl border border-zinc-700 bg-zinc-900 p-6 text-zinc-100 shadow-2xl"
+        className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-zinc-100 shadow-2xl"
       >
+        {/* Header */}
         <div className="mb-6 flex items-center justify-between">
           <div>
             <h2
               id="upload-modal-title"
-              className="text-xl font-semibold"
+              className="text-xl font-semibold text-zinc-100"
             >
               Upload files
             </h2>
+
             <p className="mt-1 text-sm text-zinc-400">
               Add study material to one of your domains.
             </p>
@@ -196,42 +197,46 @@ function UploadFilesModal({
             onClick={onClose}
             disabled={uploading}
             aria-label="Close upload modal"
-            className="rounded-lg p-2 text-zinc-400 transition hover:bg-zinc-800 hover:text-white disabled:opacity-50"
+            className="rounded-lg p-2 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-teal-300 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <X size={20} />
           </button>
         </div>
 
         {!isLoggedIn && !isGuest ? (
-          <p className="rounded-lg bg-zinc-800 p-4 text-sm text-zinc-300">
+          <p className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-4 text-sm text-zinc-300">
             Please log in before uploading files.
           </p>
         ) : loadingDomains ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-zinc-400">
-            <LoaderCircle className="animate-spin" size={18} />
+          <div className="flex items-center justify-center gap-2 py-10 text-sm text-zinc-400">
+            <LoaderCircle className="animate-spin text-teal-400" size={18} />
             Loading domains...
           </div>
         ) : loadError ? (
-          <div className="space-y-3">
-            <p className="text-sm text-red-400">{loadError}</p>
+          <div className="space-y-4">
+            <p className="rounded-lg border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-400">
+              {loadError}
+            </p>
+
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg bg-zinc-800 px-4 py-2 text-sm hover:bg-zinc-700"
+              className="rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2 text-sm text-zinc-300 transition-colors hover:bg-zinc-700"
             >
               Close
             </button>
           </div>
         ) : domains.length === 0 ? (
-          <p className="rounded-lg bg-zinc-800 p-4 text-sm text-zinc-300">
+          <p className="rounded-lg border border-zinc-800 bg-zinc-950/50 p-4 text-sm text-zinc-300">
             Create a domain before uploading files.
           </p>
         ) : (
           <div className="space-y-5">
+            {/* Domain */}
             <div>
               <label
                 htmlFor="upload-domain"
-                className="mb-2 block text-sm font-medium"
+                className="mb-2 block text-sm font-medium text-zinc-200"
               >
                 Domain <span className="text-red-400">*</span>
               </label>
@@ -244,7 +249,7 @@ function UploadFilesModal({
                   setSubdomainId('')
                 }}
                 disabled={uploading}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm outline-none focus:border-zinc-500"
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-3 text-sm text-zinc-200 outline-none transition-colors focus:border-teal-500/60 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <option value="">Select a domain</option>
                 {domains.map((domain) => (
@@ -255,10 +260,11 @@ function UploadFilesModal({
               </select>
             </div>
 
+            {/* Subdomain */}
             <div>
               <label
                 htmlFor="upload-subdomain"
-                className="mb-2 block text-sm font-medium"
+                className="mb-2 block text-sm font-medium text-zinc-200"
               >
                 Subdomain <span className="text-zinc-500">(optional)</span>
               </label>
@@ -268,7 +274,7 @@ function UploadFilesModal({
                 value={subdomainId}
                 onChange={(event) => setSubdomainId(event.target.value)}
                 disabled={!domainId || uploading}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-3 text-sm outline-none focus:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-3 text-sm text-zinc-200 outline-none transition-colors focus:border-teal-500/60 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <option value="">No subdomain</option>
                 {subdomains.map((subdomain) => (
@@ -279,36 +285,41 @@ function UploadFilesModal({
               </select>
             </div>
 
+            {/* File selection */}
             <div>
               <label
                 htmlFor="upload-file"
-                className="mb-2 block text-sm font-medium"
+                className="mb-2 block text-sm font-medium text-zinc-200"
               >
                 Choose file
               </label>
 
               <label
                 htmlFor="upload-file"
-                className="flex cursor-pointer flex-col items-center rounded-xl border border-dashed border-zinc-600 bg-zinc-800/50 px-4 py-7 text-center transition hover:border-zinc-400 hover:bg-zinc-800"
+                className="flex cursor-pointer flex-col items-center rounded-xl border border-dashed border-zinc-700 bg-zinc-950/50 px-4 py-7 text-center transition-colors hover:border-teal-500/50 hover:bg-teal-500/5"
               >
                 {file ? (
                   <>
-                    <FileText size={28} className="mb-2 text-zinc-300" />
-                    <span className="max-w-full break-all text-sm">
+                    <FileText size={28} className="mb-2 text-teal-300" />
+
+                    <span className="max-w-full break-all text-sm text-zinc-200">
                       {file.name}
                     </span>
-                    <span className="mt-1 text-xs text-zinc-500">
+
+                    <span className="mt-1 text-xs text-teal-400">
                       Click to choose a different file
                     </span>
                   </>
                 ) : (
                   <>
-                    <Upload size={28} className="mb-2 text-zinc-400" />
-                    <span className="text-sm">
+                    <Upload size={28} className="mb-2 text-teal-300" />
+
+                    <span className="text-sm text-zinc-300">
                       Click to browse files on your device
                     </span>
-                    <span className="mt-1 text-xs text-zinc-500">
-                      PDF, DOC, TXT or MD
+
+                    <span className="mt-2 text-xs text-zinc-500">
+                      PDF, DOCX, TXT or MD
                     </span>
                   </>
                 )}
@@ -326,11 +337,12 @@ function UploadFilesModal({
               />
             </div>
 
+            {/* Upload button */}
             <button
               type="button"
               onClick={() => void handleUpload()}
               disabled={uploading || !domainId || !file}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-900 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-teal-400 px-4 py-3 text-sm font-semibold text-zinc-950 transition-colors hover:bg-teal-300 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-500"
             >
               {uploading ? (
                 <>
