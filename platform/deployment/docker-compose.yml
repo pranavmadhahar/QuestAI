@@ -68,7 +68,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
       HF_HOME: /app/model-cache
+      STUDYQUEST_STORAGE_ROOT: /app/storage/studyquest/users
     volumes:
+      - ../../storage/studyquest/users:/app/storage/studyquest/users
       - rag_model_cache:/app/model-cache
     depends_on:
       postgres:
