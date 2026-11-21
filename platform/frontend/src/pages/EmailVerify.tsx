@@ -5,6 +5,8 @@ import axios from 'axios'
 import { AppContext } from '../context/AppContextDefinition'
 import { toast } from 'react-toastify'
 
+
+/** Handles email verification through a six-digit OTP. */
 const EmailVerify = () => {
 
   const navigate = useNavigate()

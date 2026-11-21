@@ -49,9 +49,10 @@ type DomainTreeNode = DomainRow & {
     subdomains: SubdomainNode[];
 };
 
-
+// Track domain deletions currently running in this process.
 const activeDomainDeletions = new Set<string>();
 
+// Generate a unique key for identifying a user's domain deletion operation.
 function getDomainDeletionKey(userId: number, domainId: number): string {
     return `${userId}:${domainId}`;
 }

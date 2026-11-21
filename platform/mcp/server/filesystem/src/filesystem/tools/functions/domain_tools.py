@@ -1,3 +1,4 @@
+"""Provide domain and subdomain operations through the StudyQuest backend."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ from ..helper import BACKEND_URL, get_internal_service_headers
 
 
 async def create_domain(user_id: int, name: str) -> dict:
-    """Create a new StudyQuest domain."""
+    """Create a domain for the specified user."""
 
     try:
         headers = get_internal_service_headers(user_id)
@@ -28,8 +29,14 @@ async def create_domain(user_id: int, name: str) -> dict:
     except httpx.HTTPError as error:
         return {"error": str(error)}
 
-async def create_subdomain(user_id: int, name: str, domain_id: int, parent_id: int | None = None, ) -> dict:
-    """Create a new StudyQuest subdomain."""
+
+async def create_subdomain(
+    user_id: int,
+    name: str,
+    domain_id: int,
+    parent_id: int | None = None,
+) -> dict:
+    """Create a subdomain under a domain, optionally nested within another subdomain."""
 
     try:
         headers = get_internal_service_headers(user_id)
@@ -55,7 +62,7 @@ async def create_subdomain(user_id: int, name: str, domain_id: int, parent_id: i
 
 
 async def get_domains(user_id: int) -> dict:
-    """Get domains belonging to a user."""
+    """Retrieve all domains belonging to the specified user."""
 
     try:
         headers = get_internal_service_headers(user_id)
@@ -81,7 +88,7 @@ async def update_domain(
     old_name: str,
     new_name: str,
 ) -> dict:
-    """Update a domain belonging to a user."""
+    """Rename an existing domain belonging to the specified user."""
 
     domains_response = await get_domains(user_id)
 
@@ -118,7 +125,7 @@ async def update_domain(
 
 
 async def delete_domain(user_id: int, name: str) -> dict:
-    """Delete a domain belonging to a user."""
+    """Delete a domain belonging to the specified user."""
 
     domains_response = await get_domains(user_id)
 
@@ -154,7 +161,7 @@ async def delete_domain(user_id: int, name: str) -> dict:
 
 
 async def get_domain_tree(user_id: int) -> dict:
-    """Get a user's domains, nested subdomains, and files."""
+    """Retrieve the user's domains with their nested subdomains and files."""
 
     try:
         headers = get_internal_service_headers(user_id)
@@ -181,7 +188,7 @@ async def update_subdomain(
     old_name: str,
     new_name: str,
 ) -> dict:
-    """Rename a subdomain belonging to a user."""
+    """Rename a subdomain within the specified domain."""
 
     tree_response = await get_domain_tree(user_id)
 
@@ -248,7 +255,7 @@ async def delete_subdomain(
     domain_name: str,
     name: str,
 ) -> dict:
-    """Delete a subdomain belonging to a user."""
+    """Delete a subdomain within the specified domain."""
 
     tree_response = await get_domain_tree(user_id)
 

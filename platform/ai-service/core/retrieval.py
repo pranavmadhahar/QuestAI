@@ -1,3 +1,5 @@
+"""Retrieve relevant document chunks using hybrid vector and full-text search."""
+
 from core.embeddings import embeddings
 from core.database import pool
 
@@ -8,6 +10,9 @@ def retrieve_context(
     candidate_limit: int = 20,
     limit: int = 15,
 ):
+    """Retrieve ranked document context and source metadata for a query."""
+
+    # An empty file scope means no documents are accessible to this query.
     if allowed_file_ids is not None and not allowed_file_ids:
         return {"context": [], "sources": []}
 
@@ -67,6 +72,7 @@ def retrieve_context(
                     ) DESC
                     LIMIT %s
                 ),
+                -- Combine vector and text rankings using Reciprocal Rank Fusion (RRF).
                 ranked_results AS (
                     SELECT
                         v.file_id,

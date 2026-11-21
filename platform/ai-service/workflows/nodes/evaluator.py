@@ -1,11 +1,14 @@
+"""Evaluate completed tests and structure the results."""
 
 from pydantic import BaseModel, ConfigDict
-from workflows.llm import llm
 
+from workflows.llm import llm
 from workflows.state import TestState
 
 
 class EvaluationItem(BaseModel):
+    """Represent the evaluation result for an individual question."""
+
     model_config = ConfigDict(extra="forbid")
 
     question: str
@@ -16,6 +19,8 @@ class EvaluationItem(BaseModel):
 
 
 class AnswerEvaluation(BaseModel):
+    """Represent the complete test evaluation and total score."""
+
     model_config = ConfigDict(extra="forbid")
 
     evaluations: list[EvaluationItem]
@@ -26,6 +31,8 @@ evaluator_llm = llm.with_structured_output(AnswerEvaluation)
 
 
 def evaluate_answers(state: TestState):
+    """Evaluate the student's answers and return structured results."""
+
     response = evaluator_llm.invoke(
         f"""
 You are evaluating a student's completed test.

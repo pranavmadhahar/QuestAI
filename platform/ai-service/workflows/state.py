@@ -1,3 +1,5 @@
+"""Define the state schemas used by StudyQuest and MCP workflows."""
+
 from typing import TypedDict, Literal, Annotated, NotRequired, NewType
 from langgraph.graph.message import add_messages
 from langchain_core.messages import BaseMessage
@@ -5,6 +7,8 @@ from langchain_core.messages import BaseMessage
 
 
 class StudyState(TypedDict):
+    """Represent the state of a study question-answering workflow."""
+
     query: str
     messages: Annotated[list[BaseMessage], add_messages]
     context: NotRequired[list[str]]
@@ -19,6 +23,8 @@ class StudyState(TypedDict):
 
 
 class TestState(TypedDict):
+    """Represent the state of a test generation and evaluation workflow."""
+
     query: str
     messages: Annotated[list[BaseMessage], add_messages]
     question_count: NotRequired[int]
@@ -28,7 +34,7 @@ class TestState(TypedDict):
     status: NotRequired[
         Literal["context_found", "insufficient_context", "incomplete_configuration"]
     ]
-    
+
     questions: NotRequired[list]
     evaluations: NotRequired[list]
     score: NotRequired[int]
@@ -45,10 +51,11 @@ class TestState(TypedDict):
     ]
     recovery_notice: NotRequired[str | None]
 
-    
+
 
 class MCPState(TypedDict):
+    """Represent the state shared by MCP agent workflows."""
+
     query: str
     messages: Annotated[list[BaseMessage], add_messages]
-   
-    
+

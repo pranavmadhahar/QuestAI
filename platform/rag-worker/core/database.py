@@ -1,3 +1,5 @@
+"""Manage the PostgreSQL connection used by the RAG worker."""
+
 import os
 import psycopg
 
@@ -12,5 +14,7 @@ conn = psycopg.connect(
 
 
 def close_database_connection():
+    """Close the PostgreSQL connection if it is still open."""
+
     if not conn.closed:
         conn.close()

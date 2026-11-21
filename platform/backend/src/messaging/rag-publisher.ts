@@ -1,9 +1,12 @@
 import createRabbitMQChannel from "./rabbitmq.js";
 
-export async function publishRagJob(fileId: number, filePath: string, userId: number,) {
+/**
+ * Publish a document-processing job to the RAG pipeline.
+ */
+export async function publishRagJob(fileId: number, filePath: string, fileName: string, userId: number,) {
     const { connection, channel } = await createRabbitMQChannel();
 
-    // create exchange, queue and routing key
+    // Define the exchange, processing queue, and routing key for RAG jobs.
     const exchange = 'rag';
     const queue = 'rag-pipeline';
     const routingKey = 'embeddings';
@@ -26,6 +29,7 @@ export async function publishRagJob(fileId: number, filePath: string, userId: nu
         const message = {
             file_id: fileId,
             file_path: filePath,
+            file_name: fileName,
             user_id: userId,
         };
 
@@ -35,6 +39,7 @@ export async function publishRagJob(fileId: number, filePath: string, userId: nu
             Buffer.from(JSON.stringify(message))
         );
 
+        // Wait for RabbitMQ to acknowledge the published message before returning.
         await channel.waitForConfirms();
 
         console.log("RAG job published successfully");

@@ -1,3 +1,5 @@
+/** Handles personal note management and generated PDF downloads. */
+
 import type { Request, Response } from "express";
 
 import {
@@ -213,7 +215,7 @@ export async function deleteNoteController(
 }
 
 
-// Receive a generated PDF from the trusted MCP service.
+// Accept a generated PDF from the trusted internal MCP service and prepare it for download.
 export async function createNoteDownloadController(
     req: Request,
     res: Response
@@ -248,7 +250,7 @@ export async function createNoteDownloadController(
 }
 
 
-// Deliver the PDF to its owning user.
+// Deliver a prepared PDF download after verifying ownership and expiration.
 export async function downloadNotePdfController(
     req: Request,
     res: Response

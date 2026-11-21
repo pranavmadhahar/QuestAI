@@ -1,3 +1,5 @@
+"""Expose authenticated Google Drive OAuth endpoints for internal services."""
+
 import logging
 import secrets
 
@@ -23,6 +25,8 @@ async def require_internal_service(
         alias="x-internal-service-token",
     ),
 ):
+    """Authenticate requests originating from trusted internal services."""
+
     expected_token = INTERNAL_SERVICE_TOKEN
 
     if not expected_token:
@@ -39,6 +43,8 @@ async def require_internal_service(
 
 
 class OAuthCallbackRequest(BaseModel):
+    """Represent the authorization code and state returned by Google."""
+
     code: str
     state: str
 
@@ -48,6 +54,8 @@ async def start_google_drive_connection(
     user_id: int = Header(alias="x-user-id"),
     _: None = Depends(require_internal_service),
 ):
+    """Initiate Google Drive OAuth authorization for an authenticated user."""
+
     if user_id <= 0:
         raise HTTPException(status_code=400, detail="Invalid user ID.")
 
@@ -76,6 +84,8 @@ async def google_drive_oauth_callback(
     payload: OAuthCallbackRequest,
     _: None = Depends(require_internal_service),
 ):
+    """Complete Google Drive OAuth authorization using the returned callback."""
+
     try:
         result = await complete_google_drive_oauth(
             code=payload.code,
@@ -109,6 +119,8 @@ async def disconnect_google_drive_connection(
     user_id: int = Header(alias="x-user-id"),
     _: None = Depends(require_internal_service),
 ):
+    """Disconnect a user's Google Drive account and remove stored credentials."""
+
     if user_id <= 0:
         raise HTTPException(status_code=400, detail="Invalid user ID.")
 

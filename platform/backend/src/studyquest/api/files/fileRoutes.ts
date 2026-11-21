@@ -15,6 +15,7 @@ import {
     searchFileController
 } from "./fileController.js";
 
+// Defines file management endpoints and their authentication requirements.
 const router = Router();
 
 const upload = multer({

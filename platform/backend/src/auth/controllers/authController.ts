@@ -9,7 +9,7 @@ import pool from "../../config/database.js";
 
 import { env } from "../../config/env.js";
 
-
+// Register a new user account and initiate the authentication session.
 export const register = async (req: Request, res: Response) => {
 
     const {name, email, password} = req.body;
@@ -72,6 +72,7 @@ export const register = async (req: Request, res: Response) => {
 
 };
 
+// Authenticate an existing user and establish an authenticated session.
 export const login = async (req: Request, res: Response) => {
 
     const {email, password} = req.body;
@@ -121,7 +122,7 @@ export const login = async (req: Request, res: Response) => {
 
 };
 
-
+// Terminate the authenticated session by clearing the JWT cookie.
 export const logout = async (req: Request, res: Response) => {
 
     try {
@@ -278,7 +279,7 @@ export const sendResetOtp = async (req: Request, res: Response) => {
 
         const otp = randomInt(100000, 1000000).toString();
 
-        // Store the OTP expiration time as a Unix timestamp in milliseconds.
+        // Set the OTP expiration time to 15 minutes from now.
         const resetOtpExpireAt = new Date(Date.now() + 15 * 60 * 1000);
 
         await pool.query(

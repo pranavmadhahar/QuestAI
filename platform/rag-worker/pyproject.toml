@@ -3,7 +3,6 @@
 name = "rag-worker"
 version = "0.1.0"
 description = "RAG worker for QuestAI StudyQuest"
-readme = "README.md"
 authors = [
     { name = "pranav", email = "pranav.madhahar@gmail.com" }
 ]
@@ -27,5 +26,18 @@ dev = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.12.22,<0.13.0"]
-build-backend = "uv_build"
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+py-modules = ["worker"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["core*", "messaging*", "pipeline*"]
+exclude = [
+    "*.egg-info*",
+    "*__pycache__*",
+    "*.ipynb_checkpoints*",
+]
+namespaces = true

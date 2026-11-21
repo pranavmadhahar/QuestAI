@@ -1,3 +1,4 @@
+"""Prepare test configuration and recover missing context through external research."""
 
 import logging
 import json
@@ -22,6 +23,8 @@ research_tools_by_name = {
 }
 
 class PreparedContext(BaseModel):
+    """Represent the study context extracted from external research results."""
+
     context: list[str]
 
 
@@ -29,6 +32,8 @@ context_llm = llm.with_structured_output(PreparedContext)
 
 
 def _serialize(value, limit=6000):
+    """Convert a value to text and limit its length."""
+
     if isinstance(value, str):
         result = value
     else:

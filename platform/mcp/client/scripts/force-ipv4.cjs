@@ -1,3 +1,5 @@
+// Force Node.js DNS lookups to use IPv4 for the Tavily MCP connection.
+
 const dns = require("dns");
 
 console.error("QuestAI Tavily IPv4 preload loaded");

@@ -1,3 +1,5 @@
+"""Resolve study requests to files in the user's knowledge workspace."""
+
 from typing import Literal
 
 from workflows.llm import llm
@@ -8,6 +10,8 @@ from workflows.state import StudyState
 
 
 class SourceResolution(BaseModel):
+    """Represent the source selection returned by the resolution model."""
+
     mode: Literal["file", "domain", "subdomain", "topic", "none"]
     file_ids: list[int] = Field(default_factory=list)
     domain_id: int | None = None
@@ -18,6 +22,8 @@ resolver_llm = llm.with_structured_output(SourceResolution)
 
 
 def resolve_study_sources(state: StudyState):
+    """Resolve the user's study request to accessible uploaded files."""
+
     user_id = state.get("user_id")
 
     if user_id is None:

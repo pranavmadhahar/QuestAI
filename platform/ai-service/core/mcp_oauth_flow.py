@@ -1,3 +1,5 @@
+"""Manage per-user Google Drive OAuth flows and MCP tool connections."""
+
 import asyncio
 import time
 from dataclasses import dataclass
@@ -33,12 +35,14 @@ AUTHORIZATION_START_TIMEOUT = 60
 CALLBACK_COMPLETION_TIMEOUT = 120
 PENDING_FLOW_MAX_AGE = 600
 
+# Track active OAuth authorization flows by their SDK-generated state.
 pending_flows = {}
 pending_flows_lock = asyncio.Lock()
 
-
 @dataclass
 class PendingOAuthFlow:
+    """Store the user, callback, and background task for a pending OAuth flow."""
+
     user_id: int
     callback: asyncio.Future
     created_at: float
@@ -86,11 +90,10 @@ async def _remove_flow(state: str):
     async with pending_flows_lock:
         return pending_flows.pop(state, None)
 
-
+# Remove expired authorization flows and cancel their background tasks.
 async def _cleanup_expired_flows():
     now = time.monotonic()
     expired = []
-
     async with pending_flows_lock:
         for state, flow in list(pending_flows.items()):
             if now - flow.created_at > PENDING_FLOW_MAX_AGE:
@@ -113,6 +116,8 @@ async def _remove_flows_for_callback(callback_future):
 
 
 async def start_google_drive_oauth(user_id: int):
+    """Start Google Drive authorization for a user and return the authorization URL if required."""
+
     if not isinstance(user_id, int) or user_id <= 0:
         raise ValueError("A valid user ID is required.")
 
@@ -122,6 +127,7 @@ async def start_google_drive_oauth(user_id: int):
     authorization_url_future = loop.create_future()
     callback_future = loop.create_future()
 
+    # Capture the SDK-generated OAuth state and register the pending authorization flow.
     async def redirect_handler(url: str):
         parsed_url = urlparse(url)
         state_values = parse_qs(parsed_url.query).get("state")
@@ -199,6 +205,8 @@ async def start_google_drive_oauth(user_id: int):
 
 
 async def complete_google_drive_oauth(code: str, state: str):
+    """Complete a pending OAuth flow and verify that the user's credentials were saved."""
+
     if not code or not state:
         raise ValueError("OAuth code and state are required.")
 
@@ -243,6 +251,8 @@ async def complete_google_drive_oauth(code: str, state: str):
 
 
 async def get_google_drive_tools(user_id: int):
+    """Initialize the user's authenticated Google Drive MCP tools."""
+
     if not isinstance(user_id, int) or user_id <= 0:
         raise ValueError("A valid user ID is required.")
 
@@ -274,6 +284,8 @@ async def get_google_drive_tools(user_id: int):
 
 
 async def disconnect_google_drive(user_id: int):
+    """Cancel the user's pending OAuth flows and remove their stored credentials."""
+
     if not isinstance(user_id, int) or user_id <= 0:
         raise ValueError("A valid user ID is required.")
 

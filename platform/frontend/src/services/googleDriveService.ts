@@ -1,6 +1,6 @@
 
 import axios from "axios";
-
+// Represents the possible outcomes when connecting Google Drive.
 export type GoogleDriveConnectionResponse =
     | {
         status: "authorization_required";
@@ -9,7 +9,7 @@ export type GoogleDriveConnectionResponse =
     | {
         status: "already_connected";
     };
-
+// Initiate Google Drive OAuth and return the authorization status or URL.
 export async function connectGoogleDrive(
     backendUrl: string,
 ): Promise<GoogleDriveConnectionResponse> {
@@ -21,7 +21,7 @@ export async function connectGoogleDrive(
 
     return data;
 }
-
+// Disconnect the user's Google Drive account from QuestAI.
 export async function disconnectGoogleDrive(
     backendUrl: string,
 ): Promise<void> {

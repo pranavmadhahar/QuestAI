@@ -49,7 +49,7 @@ const userAuth = (
   }
 };
 
-
+// Authenticate either a registered user or a guest using the appropriate token.
 export async function userOrGuestAuth(
   req: Request,
   res: Response,
@@ -148,10 +148,12 @@ export function internalServiceAuth(
   const providedBuffer = Buffer.from(serviceToken);
   const expectedBuffer = Buffer.from(expectedToken);
 
+  // Compare service tokens in constant time to reduce timing-based leakage.
   const tokenMatches =
     providedBuffer.length === expectedBuffer.length &&
     timingSafeEqual(providedBuffer, expectedBuffer);
 
+  // Extract and validate the user ID supplied by the internal service.
   const userId =
     typeof userIdHeader === "string" &&
     /^\d+$/.test(userIdHeader)

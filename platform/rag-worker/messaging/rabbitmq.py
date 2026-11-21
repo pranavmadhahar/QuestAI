@@ -1,4 +1,7 @@
+"""Manage RabbitMQ connections and channels for the RAG worker."""
+
 import os
+
 import pika
 
 
@@ -9,6 +12,8 @@ RABBITMQ_URL = os.getenv(
 
 
 def create_rabbitmq_channel():
+    """Create and return a RabbitMQ connection and channel."""
+
     try:
         connection = pika.BlockingConnection(
             pika.URLParameters(RABBITMQ_URL)

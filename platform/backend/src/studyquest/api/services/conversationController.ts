@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import pool from "../../../config/database.js";
 
+// Retrieve the authenticated user's conversation history.
 export async function listConversations(
     req: Request,
     res: Response,
@@ -28,7 +29,7 @@ export async function listConversations(
     }
 }
 
-
+// Retrieve messages from a conversation after verifying user ownership.
 export async function getConversationMessages(
     req: Request,
     res: Response,
@@ -85,7 +86,7 @@ export async function getConversationMessages(
     }
 }
 
-
+// Delete a conversation belonging to the authenticated user.
 export async function deleteConversation(
     req: Request,
     res: Response,

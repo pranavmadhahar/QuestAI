@@ -1,11 +1,13 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600;700&display=swap');
+/* Load the fonts used throughout the QuestAI interface. */
 @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Roboto:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
 
+/* Utility class for applying the Orbitron display font. */
 .font-orbitron {
   font-family: 'Orbitron', sans-serif;
 }
 
+/* Define global typography, rendering defaults, and the QuestAI dark theme. */
 :root {
     font-family: "Roboto", sans-serif;
     color: #f4f4f5;

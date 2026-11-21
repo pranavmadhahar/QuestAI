@@ -8,6 +8,7 @@ type ContentCardProps = {
   data: ContentData
 }
 
+/** Displays structured Markdown content with copy, download, and source actions. */
 const ContentCard = ({ data }: ContentCardProps) => {
   const [copied, setCopied] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
@@ -21,6 +22,7 @@ const ContentCard = ({ data }: ContentCardProps) => {
     }
   }
 
+  // Export the content as a downloadable Markdown file.
   const handleDownload = () => {
     const blob = new Blob([data.content], {
       type: 'text/markdown;charset=utf-8',
@@ -122,6 +124,7 @@ const ContentCard = ({ data }: ContentCardProps) => {
         </div>
       </header>
 
+      {/* Render Markdown content with GitHub Flavored Markdown support. */}
       <div
         className="break-words px-4 py-5 text-[17px] leading-7 text-zinc-300
           [&_h1]:mb-4 [&_h1]:mt-2 [&_h1]:text-2xl

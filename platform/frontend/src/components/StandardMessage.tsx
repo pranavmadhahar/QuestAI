@@ -8,6 +8,7 @@ type StandardMessageProps = {
   data: StandardData
 }
 
+/** Displays standard AI responses with copy and source-reference actions. */
 const StandardMessage = ({ data }: StandardMessageProps) => {
   const [copied, setCopied] = useState(false)
 
@@ -89,6 +90,7 @@ const StandardMessage = ({ data }: StandardMessageProps) => {
           [&_a]:decoration-teal-500/40
           [&_a:hover]:text-teal-200"
       >
+        {/* Render the response as Markdown with GitHub Flavored Markdown support. */}
         <ReactMarkdown remarkPlugins={[remarkGfm]}>
           {data.text}
         </ReactMarkdown>

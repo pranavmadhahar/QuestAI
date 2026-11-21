@@ -15,7 +15,7 @@ import {
     endGuestSession,
 } from "../controllers/guestController.js";
 
-
+// Defines the application's authentication and guest-session endpoints.
 const authRouter = express.Router();
 
 // Authentication routes → controller functions.
@@ -32,7 +32,7 @@ authRouter.post('/verify-account', userAuth, verifyEmail);
 
 authRouter.get('/is-auth', userAuth, isAuthenticated);
 
-// Password reset routes do not require the user to already be authenticated.
+// Password recovery endpoints are accessible without an active authenticated session.
 authRouter.post('/send-reset-otp', sendResetOtp);
 
 authRouter.post('/reset-password', resetPassword);

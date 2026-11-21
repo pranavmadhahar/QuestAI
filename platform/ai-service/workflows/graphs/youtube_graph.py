@@ -1,5 +1,6 @@
+"""Define the LangGraph workflow for YouTube MCP interactions."""
 
-from langgraph.graph import StateGraph, START, END
+from langgraph.graph import StateGraph, END
 from langgraph.prebuilt import tools_condition
 
 from workflows.nodes.youtube_agent import youtube_mcp_agent
@@ -8,6 +9,8 @@ from workflows.state import MCPState
 
 
 def create_youtube_graph():
+    """Create and compile the YouTube MCP agent and tool workflow."""
+
     workflow = StateGraph(MCPState)
 
     workflow.add_node("youtube_agent", youtube_mcp_agent)

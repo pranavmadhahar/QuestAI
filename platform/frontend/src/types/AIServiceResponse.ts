@@ -1,6 +1,8 @@
 
+// Defines the supported AI response formats.
 export type ResponseType = 'standard' | 'content' | 'test'
 
+// Tracks the completion state or outcome of an AI response.
 export type ResponseStatus =
   | 'completed'
   | 'awaiting_answer'
@@ -14,6 +16,7 @@ export type ContextOrigin =
   | 'web_research'
   | 'unavailable'
 
+// Represents a source cited in an AI-generated response.
 export interface SourceReference {
   title: string
   url: string
@@ -27,6 +30,7 @@ export interface RecoveryMetadata {
   context_origin?: ContextOrigin | null
 }
 
+// Defines the data structure for standard text-based AI responses.
 export interface StandardData extends RecoveryMetadata {
   text: string
   missing_fields: string[]
@@ -45,6 +49,7 @@ export interface TestQuestion {
   options: string[]
 }
 
+// Contains an individual test question and its position in the test.
 export interface TestQuestionData extends RecoveryMetadata {
   question_number: number
   question_count: number | null
@@ -59,6 +64,7 @@ export interface TestEvaluation {
   feedback: string
 }
 
+// Contains the completed test evaluation, score, and performance summary.
 export interface TestResultsData {
   evaluations: TestEvaluation[]
   score: number
@@ -68,6 +74,7 @@ export interface TestResultsData {
   areas_to_improve: string[]
 }
 
+// Defines the common response structure returned by the AI service.
 export interface AIServiceResponse {
   type: ResponseType
   status: ResponseStatus

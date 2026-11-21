@@ -11,6 +11,7 @@ import {
     deleteSubdomain,
 } from "./domainService.js";
 
+// Create a domain for the authenticated user.
 export async function createDomainController(
     req: Request,
     res: Response
@@ -39,6 +40,7 @@ export async function createDomainController(
     }
 }
 
+// Retrieve all domains belonging to the authenticated user.
 export async function getDomainsController(
     req: Request,
     res: Response
@@ -54,6 +56,7 @@ export async function getDomainsController(
     }
 }
 
+// Retrieve the user's domains with their nested subdomain hierarchy.
 export async function getDomainTreeController(
     req: Request,
     res: Response
@@ -69,6 +72,7 @@ export async function getDomainTreeController(
     }
 }
 
+// Create a subdomain within a domain, optionally under a parent subdomain.
 export async function createSubdomainController(
     req: Request,
     res: Response
@@ -138,6 +142,7 @@ export async function createSubdomainController(
     }
 }
 
+// Rename an existing domain belonging to the authenticated user.
 export async function updateDomainController(
     req: Request,
     res: Response
@@ -179,6 +184,7 @@ export async function updateDomainController(
     }
 }
 
+// Delete a domain belonging to the authenticated user.
 export async function deleteDomainController(
     req: Request,
     res: Response
@@ -212,6 +218,7 @@ export async function deleteDomainController(
     }
 }
 
+// Rename a subdomain within the specified domain.
 export async function updateSubdomainController(
     req: Request,
     res: Response
@@ -260,8 +267,7 @@ export async function updateSubdomainController(
     }
 }
 
-
-
+// Delete a subdomain after checking that it contains no files or child subdomains.
 export async function deleteSubdomainController(
     req: Request,
     res: Response

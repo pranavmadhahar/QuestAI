@@ -1,4 +1,6 @@
 
+"""Consume RabbitMQ jobs and execute the RAG document-processing pipeline."""
+
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +30,8 @@ RETRY_DELAY = 5000
 
 
 def get_retry_count(headers):
+    """Retrieve the number of times a job has been rejected by the main queue."""
+
     x_death = headers.get("x-death", [])
 
     for death in x_death:
@@ -38,8 +42,10 @@ def get_retry_count(headers):
 
 
 
-def run_job_with_progress(file_path, file_id, user_id):
-    report = create_progress_reporter(file_id, user_id)
+def run_job_with_progress(file_path, file_id, file_name, user_id):
+    """Execute the RAG pipeline and report processing progress."""
+
+    report = create_progress_reporter(file_id, file_name, user_id)
 
     try:
         result = run_rag_pipeline(file_path, file_id, report)
@@ -62,6 +68,8 @@ def run_job_with_progress(file_path, file_id, user_id):
 
 
 def consume_rag_jobs():
+    """Consume RAG jobs, execute them in a worker thread, and manage acknowledgements and retries."""
+
     connection, channel = create_rabbitmq_channel()
     channel.confirm_delivery()
     executor = ThreadPoolExecutor(max_workers=1)
@@ -176,6 +184,7 @@ def consume_rag_jobs():
                 message = json.loads(body)
                 file_id = message["file_id"]
                 file_path = message["file_path"]
+                file_name = message["file_name"]
                 user_id = message["user_id"]
 
                 if (
@@ -183,8 +192,10 @@ def consume_rag_jobs():
                     or isinstance(file_id, bool)
                     or not isinstance(user_id, int)
                     or isinstance(user_id, bool)
+                    or not isinstance(file_name, str)
+                    or not file_name.strip()
                 ):
-                    raise ValueError("Invalid file_id or user_id")
+                    raise ValueError("Invalid file_id, user_id, or file_name")
 
             except (json.JSONDecodeError, KeyError, TypeError, ValueError,):
                 logger.exception("Invalid RAG job message")
@@ -216,6 +227,7 @@ def consume_rag_jobs():
                 run_job_with_progress,
                 file_path,
                 file_id,
+                file_name,
                 user_id,
             )
 

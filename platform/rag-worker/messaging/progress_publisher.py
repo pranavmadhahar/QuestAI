@@ -1,3 +1,4 @@
+"""Publish RAG document-processing progress events through RabbitMQ."""
 
 import json
 import logging
@@ -13,7 +14,9 @@ EXCHANGE = "rag"
 ROUTING_KEY = "progress"
 
 
-def create_progress_reporter(file_id: int, user_id: int):
+def create_progress_reporter(file_id: int, file_name: str, user_id: int):
+    """Create a progress reporter for a document-processing job."""
+
     connection = None
     channel = None
 
@@ -45,6 +48,8 @@ def create_progress_reporter(file_id: int, user_id: int):
         channel = None
 
     def report(stage: str, status: str, message: str):
+        """Publish a progress event for the current processing stage."""
+
         nonlocal connection, channel
 
         if channel is None or not channel.is_open:
@@ -53,6 +58,7 @@ def create_progress_reporter(file_id: int, user_id: int):
         event = {
             "type": "rag_progress",
             "file_id": file_id,
+            "file_name": file_name,
             "user_id": user_id,
             "stage": stage,
             "status": status,
@@ -81,6 +87,8 @@ def create_progress_reporter(file_id: int, user_id: int):
             channel = None
 
     def close():
+        """Close the progress reporter's RabbitMQ channel and connection."""
+
         nonlocal connection, channel
 
         if channel is not None and channel.is_open:

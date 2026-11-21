@@ -1,17 +1,20 @@
+"""Provide note-management, PDF-download, and note-upload operations."""
+
 from __future__ import annotations
 
-import sys
 import io
+import sys
+
 import httpx
 
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.units import inch
 from reportlab.platypus import (
-    SimpleDocTemplate,
     Paragraph,
+    SimpleDocTemplate,
     Spacer,
 )
-from reportlab.lib.units import inch
 from xml.sax.saxutils import escape
 
 from ..helper import (
@@ -59,7 +62,7 @@ async def create_note(
         return {"error": str(error)}
 
 
-# list notes
+# Retrieve all notes belonging to the user.
 async def get_notes(user_id: int) -> dict:
     """Get all StudyQuest notes."""
 
@@ -82,7 +85,7 @@ async def get_notes(user_id: int) -> dict:
         return {"error": str(error)}
 
 
-# get single note
+# Retrieve a specific note belonging to the user.
 async def get_note(user_id: int, note_id: int) -> dict:
     """Get one StudyQuest note."""
 
@@ -197,7 +200,7 @@ async def download_note(user_id: int, note_id: int) -> dict:
         return {"error": "Unable to generate the note PDF."}
 
 
-# update note
+# Update an existing note.
 async def update_note(
     user_id: int,
     note_id: int,
@@ -228,7 +231,7 @@ async def update_note(
     except RuntimeError as error:
         return {"error": str(error)}
 
-# delete note
+# Delete an existing note.
 async def delete_note(user_id: int, note_id: int) -> dict:
     """Delete a StudyQuest note."""
 
@@ -256,7 +259,7 @@ async def upload_note(
     domain_name: str,
     subdomain_name: str | None = None,
 ) -> dict:
-    """Upload an existing StudyQuest note into a domain."""
+    """Convert an existing note into Markdown and upload it to a domain."""
 
     try:
         # 1. Fetch the requested note.

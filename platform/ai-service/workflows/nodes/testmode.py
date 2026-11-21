@@ -1,3 +1,4 @@
+"""Generate test questions from the user's resolved study context."""
 
 from pydantic import BaseModel
 from workflows.llm import llm
@@ -7,6 +8,7 @@ from workflows.state import TestState
 
 
 class TestQuestion(BaseModel):
+    """Represent a generated test question and its reference answer."""
     question: str
     options: list[str]
     answer: str
@@ -58,6 +60,8 @@ Generate the next question."""
 
 
 def generate_question(state: TestState):
+    """Generate the next test question and append it to the question list."""
+
     questions = state.get("questions", [])
 
     messages = test_prompt.format_messages(

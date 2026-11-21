@@ -1,3 +1,5 @@
+"""Configure the language model used by the AI-service workflows."""
+
 from langchain_openai import ChatOpenAI
 
 llm = ChatOpenAI(

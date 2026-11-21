@@ -1,3 +1,4 @@
+"""Extract test configuration from the user's natural-language request."""
 
 from workflows.llm import llm
 from pydantic import BaseModel
@@ -7,6 +8,8 @@ from workflows.state import TestState
 
 
 class TestConfiguration(BaseModel):
+    """Represent the test type and question count extracted from a request."""
+
     test_type: Literal["mcq", "open_ended"] | None
     question_count: int | None
 
@@ -15,6 +18,8 @@ config_llm = llm.with_structured_output(TestConfiguration)
 
 
 def configure_test(state: TestState):
+    """Extract available test settings and return configuration updates."""
+
     response = config_llm.invoke(
         f"""
 You are configuring a test for StudyQuest.

@@ -10,6 +10,7 @@ import {
     deleteConversation,
 } from "./conversationController.js";
 
+// Defines chat, conversation history, and test-answer endpoints.
 const router = Router();
 
 router.get("/history", userOrGuestAuth, listConversations);

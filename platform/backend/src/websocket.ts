@@ -1,5 +1,6 @@
 import { WebSocket } from "ws";
 
+// Track active WebSocket connections for each authenticated user.
 const userConnections = new Map<number, Set<WebSocket>>();
 
 export function addUserConnection(
@@ -31,6 +32,7 @@ export function removeUserConnection(
     }
 }
 
+// Broadcast an event to all active WebSocket connections belonging to a user.
 export function sendToUser(
     userId: number,
     event: unknown,

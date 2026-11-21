@@ -1,3 +1,5 @@
+"""Expose the study workflow as a tool for the main agent."""
+
 from langchain.tools import tool, ToolRuntime
 
 from workflows.graphs.study_graph import create_study_graph

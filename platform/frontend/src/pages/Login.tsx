@@ -6,6 +6,7 @@ import { AppContext } from "../context/AppContextDefinition";
 import { toast } from "react-toastify";
 import axios from "axios";
 
+/** Handles account authentication, social login, and guest access. */
 const Login = () => {
     const navigate = useNavigate();
     const context = useContext(AppContext);
@@ -28,6 +29,7 @@ const Login = () => {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
 
+    // End an existing guest session before switching to another access mode.
     const endCurrentGuestSession = async (): Promise<boolean> => {
         const guestToken = sessionStorage.getItem("studyquest_guest_token");
 
@@ -51,7 +53,7 @@ const Login = () => {
             window.location.href = backendUrl + "/api/oauth/github";
         }
     };
-
+    // Start a guest session or resume the existing one before entering the chat.
     const handleGuestMode = async () => {
         if (isGuest) {
             navigate("/chat", { replace: true });
@@ -68,7 +70,7 @@ const Login = () => {
             navigate("/chat", { replace: true });
         }
     };
-
+    // Handle registration or login after resolving any active guest session.
     const onSubmitHandler = async (
         e: React.SubmitEvent<HTMLFormElement>
     ) => {

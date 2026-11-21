@@ -1,15 +1,18 @@
+"""Group initialized MCP tools by their configured server names."""
+
 from .all_tools import tools
 from questai_mcp_client.config import SERVERS
 
 
 tool_sets = {}
 
-# mcp name mapped with the list of its tools
+# Map each configured MCP server name to its corresponding tools.
 for mcp_name in SERVERS:
-    tool_sets[mcp_name] = [
-        tool for tool in tools
-        if tool.name.startswith(mcp_name + "_")
-    ]
+    tool_sets[mcp_name] = []
+
+    for tool in tools:
+        if tool.name.startswith(mcp_name + "_"):
+            tool_sets[mcp_name].append(tool)
 
 
 filesystem_tools = tool_sets.get("filesystem", [])

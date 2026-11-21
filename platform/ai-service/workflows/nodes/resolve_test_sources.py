@@ -1,3 +1,5 @@
+"""Resolve test requests to files in the user's knowledge workspace."""
+
 from typing import Literal
 
 from workflows.llm import llm
@@ -8,6 +10,8 @@ from workflows.state import TestState
 
 
 class SourceResolution(BaseModel):
+    """Represent the source selection returned by the resolution model."""
+
     mode: Literal["file", "domain", "subdomain", "topic", "none"]
     file_ids: list[int] = Field(default_factory=list)
     domain_id: int | None = None
@@ -18,6 +22,8 @@ resolver_llm = llm.with_structured_output(SourceResolution)
 
 
 def resolve_test_sources(state: TestState):
+    """Resolve the user's test request to accessible uploaded files."""
+
     user_id = state.get("user_id")
 
     # Guests have no user-owned uploaded-file inventory.

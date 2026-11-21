@@ -5,14 +5,14 @@ import { userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
 import { env } from "../../../config/env.js";
 
 
-
+// Defines the Google Drive connection, callback, and disconnection endpoints.
 const router = Router();
 
 const AI_SERVICE_URL = env.AI_SERVICE_URL;
 const INTERNAL_SERVICE_TOKEN = env.INTERNAL_SERVICE_TOKEN;
 const FRONTEND_URL = env.FRONTEND_URL;
 
-
+// Forward authenticated Google Drive OAuth operations to the AI service.
 async function callOAuthService(
   path: string,
   method: string,
@@ -49,7 +49,7 @@ async function callOAuthService(
 }
 
 
-// Start Google Drive authorization
+// Initiate Google Drive OAuth for the authenticated user.
 router.post(
   "/google-drive/start",
   userOrGuestAuth,
@@ -131,7 +131,7 @@ router.get(
 );
 
 
-// Disconnect Google Drive
+// Disconnect the authenticated user's Google Drive account.
 router.delete(
   "/google-drive",
   userOrGuestAuth,

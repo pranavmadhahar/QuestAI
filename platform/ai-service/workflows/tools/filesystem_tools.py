@@ -1,3 +1,4 @@
+"""Expose authenticated wrappers for filesystem MCP operations."""
 
 from langchain.tools import tool, ToolRuntime
 
@@ -13,7 +14,7 @@ filesystem_tool_by_name = {
 }
 
 
-# Raw MCP tools
+# Resolve the raw MCP tools used by the authenticated wrappers.
 create_domain_mcp_tool = filesystem_tool_by_name[
     "filesystem_create_domain"
 ]
@@ -486,7 +487,7 @@ async def delete_file(
 
 
 
-
+# Expose filesystem operations to the main agent.
 filesystem_wrapper_tools = [
     create_domain,
     create_subdomain,

@@ -1,3 +1,4 @@
+"""Define the GitHub MCP agent and its available tools."""
 
 from workflows.llm import llm
 from workflows.state import MCPState

@@ -1,8 +1,12 @@
-from pathlib import Path
-from dotenv import load_dotenv
+"""Configure MCP server locations, dependencies, and connection settings."""
+
 import os
+from pathlib import Path
 from urllib.parse import quote
 
+from dotenv import load_dotenv
+
+# Resolve the MCP project root and individual server directories.
 BASE_DIR = Path(__file__).resolve().parents[3]
 
 SERVER_DIR = BASE_DIR / "server"
@@ -11,8 +15,10 @@ MATH_DIR = SERVER_DIR / "math"
 FILESYSTEM_DIR = SERVER_DIR / "filesystem"
 KNOWLEDGEGRAPH_DIR = SERVER_DIR / "knowledgegraph"
 
+# Load shared environment configuration.
 load_dotenv(BASE_DIR / ".env")
 
+# Read and validate PostgreSQL connection settings.
 db_user = os.getenv("DB_USER")
 db_password = os.getenv("DB_PASSWORD")
 db_host = os.getenv("DB_HOST")
@@ -37,12 +43,13 @@ if missing_settings:
         f"Missing database configuration: {', '.join(missing_settings)}"
     )
 
+# Construct the PostgreSQL connection URL with URL-encoded credentials.
 DB_URI = (
     f"postgresql://{quote(db_user, safe='')}:{quote(db_password, safe='')}"
     f"@{db_host}:{db_port}/{quote(db_name, safe='')}"
 )
 
-
+# Define MCP server launch commands and connection configurations.
 SERVERS = {
     "math": {
         "transport": "stdio",

@@ -7,13 +7,13 @@ import type { Profile } from 'passport-github2';
 import pool from '../../config/database.js';
 
 
-// Google OAuth strategy
+// Configure Google OAuth authentication and account linking.
 passport.use(new GoogleStrategy({
     clientID: env.GOOGLE_CLIENT_ID,
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     callbackURL: env.GOOGLE_CALLBACK_URL,
   },
-  // strategy callback
+  // Resolve the Google identity to an existing account or create a new one.
   async function(accessToken, refreshToken, profile, cb) {
 
     try {
@@ -91,7 +91,7 @@ passport.use(new GoogleStrategy({
   }
 ));
 
-
+// Ensure GitHub OAuth is configured before registering its strategy.
 const GITHUB_CLIENT_ID = env.GITHUB_CLIENT_ID;
 const GITHUB_CLIENT_SECRET = env.GITHUB_CLIENT_SECRET;
 const GITHUB_CALLBACK_URL = env.GITHUB_CALLBACK_URL;
@@ -101,14 +101,14 @@ if (!GITHUB_CLIENT_ID || !GITHUB_CLIENT_SECRET || !GITHUB_CALLBACK_URL) {
 }
 
 
-// GitHub OAuth strategy
+// Configure GitHub OAuth authentication and account linking.
 passport.use(new GitHubStrategy({
     clientID: GITHUB_CLIENT_ID,
     clientSecret: GITHUB_CLIENT_SECRET,
     callbackURL: GITHUB_CALLBACK_URL
     
   },
-  // strategy callback
+  // Retrieve the verified GitHub email and resolve the associated QuestAI account.
 async function(
     accessToken: string,
     refreshToken: string,

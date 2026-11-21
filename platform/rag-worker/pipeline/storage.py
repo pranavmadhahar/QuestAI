@@ -1,3 +1,5 @@
+"""Persist document chunks, embeddings and metadata in PostgreSQL."""
+
 import json
 
 from langchain_core.documents import Document
@@ -10,6 +12,8 @@ def store_chunks(
     embeddings: list[list[float]],
     file_id: int,
 ):
+    """Store document chunks and their embeddings in PostgreSQL."""
+
     if len(chunks) != len(embeddings):
         raise ValueError(
             f"Chunk and embedding count mismatch: "

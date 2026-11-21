@@ -1,3 +1,4 @@
+/** Handles file retrieval, uploads, copying, deletion, and search within user domains. */
 
 import type { Request, Response } from "express";
 import { sendToUser } from "../../../websocket.js";
@@ -93,7 +94,7 @@ export async function uploadFileController(
         }
 
         // Publish only after the file and its database metadata exist.
-        await publishRagJob(file.id, file.storage_path, userId);
+        await publishRagJob(file.id, file.storage_path, file.name, userId);
 
         sendToUser(userId, {
             type: "file_uploaded",
@@ -205,7 +206,7 @@ export async function copyFileController(
         }
 
         // Publish copied files to the RAG pipeline as well.
-        await publishRagJob(file.id, file.storage_path, userId);
+        await publishRagJob(file.id, file.storage_path, file.name, userId);
 
         return res.status(201).json({
             message: "File copied successfully",

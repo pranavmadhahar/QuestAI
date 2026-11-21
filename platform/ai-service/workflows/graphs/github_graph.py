@@ -1,3 +1,4 @@
+"""Define the LangGraph workflow for GitHub MCP interactions."""
 
 from langgraph.graph import StateGraph, START, END
 from langgraph.prebuilt import tools_condition
@@ -8,6 +9,8 @@ from workflows.state import MCPState
 
 
 def create_github_graph():
+    """Create and compile the GitHub MCP agent and tool workflow."""
+
     workflow = StateGraph(MCPState)
 
     workflow.add_node("github_agent", github_mcp_agent)

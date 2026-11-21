@@ -2,22 +2,25 @@ import amqp from "amqplib";
 
 import { env } from "../config/env.js";
 
-
+// Define the exchange, routing key, and queue used for RAG progress events.
 const RABBITMQ_URL = env.RABBITMQ_URL;
 
 const EXCHANGE = "rag";
 const ROUTING_KEY = "progress";
 const QUEUE = "rag-progress";
 
+// Defines the message structure published by the RAG worker during document processing.
 export type RagProgressEvent = {
     type: "rag_progress";
     file_id: number;
+    file_name: string;
     user_id: number;
     stage: string;
     status: "started" | "completed" | "failed";
     message: string;
 };
 
+// Subscribe to RAG progress events and forward validated messages to the application.
 export async function startRagProgressConsumer(
     onProgress: (event: RagProgressEvent) => void,
 ) {
@@ -38,6 +41,7 @@ export async function startRagProgressConsumer(
         ROUTING_KEY,
     );
 
+    // Limit unacknowledged messages to control concurrent message delivery.
     await channel.prefetch(20);
 
     const { consumerTag } = await channel.consume(QUEUE, (message) => {
@@ -50,10 +54,13 @@ export async function startRagProgressConsumer(
 
             console.log("[RAG PROGRESS RECEIVED]", event);
 
+            // Validate incoming event fields before forwarding them to the application.
             const valid =
                 event.type === "rag_progress" &&
                 Number.isSafeInteger(event.file_id) &&
                 Number.isSafeInteger(event.user_id) &&
+                typeof event.file_name === "string" &&
+                event.file_name.trim().length > 0 &&
                 typeof event.stage === "string" &&
                 ["started", "completed", "failed"].includes(
                     event.status ?? "",

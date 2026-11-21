@@ -80,6 +80,7 @@ const openEndedQuestions: Question[] = [
   },
 ]
 
+/** Provides an interactive test interface with multiple-choice and open-ended questions. */
 const TestMode = () => {
   const [testType, setTestType] = useState<TestType>('mcq')
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -87,6 +88,7 @@ const TestMode = () => {
   const [showConfirmation, setShowConfirmation] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
+  // Derive the current question set and progress from the selected test type.
   const questions =
     testType === 'mcq' ? mcqQuestions : openEndedQuestions
 
@@ -97,6 +99,7 @@ const TestMode = () => {
     (item) => answers[item.id]?.trim(),
   ).length
 
+  // Reset the test state whenever the user switches test types or retries.
   const selectTestType = (type: TestType) => {
     setTestType(type)
     setCurrentIndex(0)
@@ -117,6 +120,7 @@ const TestMode = () => {
     setShowConfirmation(false)
   }
 
+  // Calculate the MCQ score by comparing submitted answers with the answer key.
   const score = mcqQuestions.filter(
     (item) => answers[item.id] === item.correctAnswer,
   ).length

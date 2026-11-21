@@ -1,3 +1,5 @@
+"""Expose AI chat, streaming, and test-session API endpoints."""
+
 import json
 import logging
 
@@ -31,6 +33,8 @@ router = APIRouter()
 
 
 class TestAnswerRequest(BaseModel):
+    """Represent a student's submitted answer to a test question."""
+
     answer: str
 
 
@@ -44,6 +48,8 @@ async def chat(
     request: Request,
     conversation_id: str,
 ):
+    """Process a chat request and orchestrate normal or test responses."""
+
     from workflows.nodes.main_agent import invoke_deep_agent
 
     deep_agent = request.app.state.deep_agent
@@ -220,6 +226,8 @@ async def chat_stream(
     request: Request,
     conversation_id: str,
 ):
+    """Stream Main Agent responses and handle test workflow execution."""
+
     from workflows.nodes.main_agent import stream_deep_agent
 
     deep_agent = request.app.state.deep_agent
@@ -420,6 +428,8 @@ async def submit_test_answer(
     user_id: int = Header(alias="x-user-id"),
     _: None = Depends(require_internal_service),
 ):
+    """Validate test ownership and resume the test workflow with an answer."""
+
     if user_id <= 0:
         raise HTTPException(
             status_code=400,

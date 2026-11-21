@@ -2,6 +2,9 @@ import amqp from "amqplib";
 import { env } from "../config/env.js";
 
 
+/**
+ * Establish a RabbitMQ connection and create a publisher-confirm channel.
+ */
 export default async function createRabbitMQChannel() {
     try {
         const connection = await amqp.connect(env.RABBITMQ_URL);

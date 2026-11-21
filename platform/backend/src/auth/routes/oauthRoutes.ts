@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import express from 'express';
 import passport from '../config/passport.js';
 
-
+// Defines the Google and GitHub OAuth authentication endpoints.
 const oauthRouter = express.Router();
 
 // Google OAuth
@@ -66,6 +66,7 @@ oauthRouter.get(
     })
 );
 
+// Handle GitHub's OAuth callback, establish the application session, and redirect to the chat.
 oauthRouter.get(
     '/github/callback',
     passport.authenticate('github', { session: false }),

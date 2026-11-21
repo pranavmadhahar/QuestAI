@@ -1,15 +1,18 @@
+"""Provide file-management operations through the StudyQuest backend."""
+
 from __future__ import annotations
 
-import os
-import httpx
 import mimetypes
+import os
+
+import httpx
 
 from . import domain_tools
 from ..helper import (
     BACKEND_URL,
-    resolve_source,
     find_studyquest_file,
     get_internal_service_headers,
+    resolve_source,
     resolve_upload_destination,
 )
 
@@ -279,19 +282,3 @@ async def delete_file(user_id: int, name: str) -> dict:
         }
     except RuntimeError as error:
         return {"error": str(error)}
-
-
-def find_subdomain(subdomains: list, name: str) -> dict | None:
-    for subdomain in subdomains:
-        if subdomain["name"] == name:
-            return subdomain
-
-        result = find_subdomain(
-            subdomain.get("subdomains", []),
-            name,
-        )
-
-        if result:
-            return result
-
-    return None

@@ -10,21 +10,17 @@ Responsibilities:
 - Configure middleware
 - Register API routers
 """
+from contextlib import asynccontextmanager
 import logging
 
+from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from openai import RateLimitError
 
-from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
-
 from core.checkpointer import get_checkpointer
-from core.database import open_pool, close_pool
-
+from core.database import close_pool, open_pool
+from src.api import ai_service, health
 from src.api.oauth_routes import router as oauth_router
-from src.api import health, ai_service
-
 from tool_registry.all_tools import load_tools
 
 
@@ -32,16 +28,21 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Initialize application resources and manage their lifecycle."""
+
     try:
+        # Initialize shared database and MCP resources.
         open_pool()
         await load_tools()
 
+        # Import workflows after MCP tools have been initialized.
         from workflows.nodes.main_agent import create_main_agent
         from workflows.graphs.test_graph import create_test_graph
 
         async with get_checkpointer() as checkpointer:
             await checkpointer.setup()
 
+            # Register compiled workflows for access through app.state.
             app.state.test_graph = create_test_graph(
                 checkpointer=checkpointer
             )
@@ -58,6 +59,8 @@ app = FastAPI(lifespan=lifespan)
 
 @app.exception_handler(RateLimitError)
 async def handle_rate_limit(request, exc):
+    """Return a service-unavailable response for OpenAI rate-limit errors."""
+
     logger.warning(
         "OpenAI rate limit or quota error on %s",
         request.url.path,
@@ -74,6 +77,8 @@ async def handle_rate_limit(request, exc):
 
 @app.exception_handler(Exception)
 async def handle_unexpected_error(request, exc):
+    """Log unexpected exceptions and return a generic server-error response."""
+
     logger.exception(
         "Unhandled error on %s",
         request.url.path,

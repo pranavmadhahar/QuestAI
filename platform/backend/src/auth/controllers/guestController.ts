@@ -6,8 +6,10 @@ import { deleteUserStorage } from "../../fileStorage.js";
 
 import { env } from "../../config/env.js";
 
+// Defines the maximum lifetime of a guest session.
 const GUEST_SESSION_HOURS = 24;
 
+// Create a temporary guest account and issue a guest authentication token.
 export async function createGuestSession(
     _req: Request,
     res: Response,
@@ -70,6 +72,7 @@ export async function createGuestSession(
     }
 }
 
+// Verify that the authenticated user has an active, unexpired guest session.
 export async function validateGuestSession(
     req: Request,
     res: Response,
@@ -115,7 +118,7 @@ export async function validateGuestSession(
     }
 }
 
-
+// Terminate the guest session and remove its associated files and database records.
 export async function endGuestSession(
     req: Request,
     res: Response,

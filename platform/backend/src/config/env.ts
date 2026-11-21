@@ -1,6 +1,7 @@
 
 import "dotenv/config";
 
+// Retrieve a required environment variable and reject missing or empty values.
 function required(name: string): string {
     const value = process.env[name]?.trim();
 
@@ -10,7 +11,7 @@ function required(name: string): string {
 
     return value;
 }
-
+// Parse and validate a TCP port, using a fallback when provided.
 function parsePort(name: string, fallback?: number): number {
     const rawValue = process.env[name]?.trim();
 
@@ -30,13 +31,13 @@ function parsePort(name: string, fallback?: number): number {
 
     return value;
 }
-
+// Determine the application environment and validate the supported values.
 const nodeEnv = process.env.NODE_ENV?.trim() || "development";
 
 if (!["development", "test", "production"].includes(nodeEnv)) {
     throw new Error(`Invalid NODE_ENV: ${nodeEnv}`);
 }
-
+// Centralize validated environment configuration and prevent runtime modification.
 export const env = Object.freeze({
     NODE_ENV: nodeEnv as "development" | "test" | "production",
 

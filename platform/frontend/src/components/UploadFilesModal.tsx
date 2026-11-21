@@ -35,6 +35,7 @@ type SubdomainOption = {
   name: string
 }
 
+/** Flattens nested subdomains into options suitable for a select menu. */
 const flattenSubdomains = (
   nodes: SubdomainNode[],
   depth = 0,
@@ -47,6 +48,7 @@ const flattenSubdomains = (
     ...flattenSubdomains(node.subdomains ?? [], depth + 1),
   ])
 
+/** Provides the modal for selecting a domain and uploading study files. */
 function UploadFilesModal({
   onClose,
   onUploaded,
@@ -67,6 +69,7 @@ function UploadFilesModal({
   const [uploading, setUploading] = useState(false)
   const [loadError, setLoadError] = useState('')
 
+  // Load the user's domain hierarchy and prevent state updates after cleanup.
   useEffect(() => {
     let active = true
 
@@ -111,6 +114,7 @@ function UploadFilesModal({
     selectedDomain?.subdomains ?? [],
   )
 
+  // Validate the selection, upload the file, and notify the parent on success.
   const handleUpload = async () => {
     if (!domainId) {
       toast.error('Please select a domain.')

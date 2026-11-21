@@ -291,7 +291,7 @@ export async function saveFile(
 }
 
 
-// Copy an existing file into a StudyQuest domain.
+// Copy an existing file into a user's domain storage.
 export async function copyFile(
     userId: number,
     sourcePath: string,
@@ -436,7 +436,7 @@ export async function deleteDomainStorage(
     return domainPath;
 }
 
-
+// Discover and validate stored domain backups for recovery.
 export async function listDomainStorageBackups(): Promise<DomainStorageBackup[]> {
     const backups: DomainStorageBackup[] = [];
 

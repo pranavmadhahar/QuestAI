@@ -1,3 +1,4 @@
+"""Persist encrypted, user-specific OAuth credentials for MCP connections."""
 
 import json
 from types import SimpleNamespace
@@ -11,6 +12,8 @@ from src.config.settings import DATABASE_URL, MCP_OAUTH_ENCRYPTION_KEY
 
 # Encryption
 def get_fernet():
+    """Create a Fernet instance using the configured encryption key."""
+
     if not MCP_OAUTH_ENCRYPTION_KEY:
         raise RuntimeError("MCP_OAUTH_ENCRYPTION_KEY is not configured.")
 
@@ -28,8 +31,9 @@ def decrypt_data(encrypted_data: bytes) -> dict:
 
 
 # OAuth tokens
-
 async def get_tokens(user_id: int, server_key: str) -> OAuthToken | None:
+    """Retrieve and decrypt a user's OAuth tokens for an MCP server."""
+
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         async with conn.cursor() as cur:
             await cur.execute(
@@ -53,6 +57,8 @@ async def set_tokens(
     server_key: str,
     tokens: OAuthToken,
 ) -> None:
+    """Encrypt and persist a user's OAuth tokens for an MCP server."""
+
     encrypted = encrypt_data(tokens)
 
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
@@ -71,12 +77,14 @@ async def set_tokens(
 
 
 # OAuth client information
-
 async def get_client_info(
     user_id: int,
     server_key: str,
 ) -> OAuthClientInformationFull | None:
+    """Retrieve and decrypt a user's OAuth client information."""
+
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
+
         async with conn.cursor() as cur:
             await cur.execute(
                 """
@@ -101,6 +109,8 @@ async def set_client_info(
     server_key: str,
     client_info: OAuthClientInformationFull,
 ) -> None:
+    """Encrypt and persist a user's OAuth client information."""
+
     encrypted = encrypt_data(client_info)
 
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
@@ -119,8 +129,9 @@ async def set_client_info(
 
 
 # Delete credentials
-
 async def delete_credentials(user_id: int, server_key: str) -> None:
+    """Delete a user's stored OAuth credentials for an MCP server."""
+
     async with await psycopg.AsyncConnection.connect(DATABASE_URL) as conn:
         await conn.execute(
             """
@@ -133,9 +144,10 @@ async def delete_credentials(user_id: int, server_key: str) -> None:
 
 # Adapter for OAuthClientProvider
 def create_oauth_storage(user_id: int, server_key: str):
+    """Create user-scoped storage callbacks for the MCP OAuth provider."""
+
     if not isinstance(user_id, int) or user_id <= 0:
         raise ValueError("MCP OAuth requires a valid user ID.")
- 
     return SimpleNamespace(
         get_tokens=lambda: get_tokens(user_id, server_key),
         set_tokens=lambda tokens: set_tokens(user_id, server_key, tokens),

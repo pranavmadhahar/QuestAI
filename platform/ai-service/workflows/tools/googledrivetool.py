@@ -1,3 +1,5 @@
+"""Provide authenticated Google Drive operations through an AI-powered tool."""
+
 from langchain.tools import ToolRuntime
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool

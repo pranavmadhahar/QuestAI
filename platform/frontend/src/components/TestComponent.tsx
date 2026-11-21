@@ -13,6 +13,7 @@ type TestComponentProps = {
   isSubmitting?: boolean
 }
 
+/** Displays test questions, handles answer submission, and presents evaluation results. */
 const TestComponent = ({
   question,
   results,
@@ -22,10 +23,12 @@ const TestComponent = ({
 }: TestComponentProps) => {
   const [answer, setAnswer] = useState('')
 
+  // Reset the selected answer whenever a new question is received.
   useEffect(() => {
     setAnswer('')
   }, [question?.question_number])
 
+  // Submit the trimmed answer only when submission is allowed.
   const handleSubmit = () => {
     if (!answer.trim() || isSubmitting) return
     onSubmitAnswer(answer.trim())

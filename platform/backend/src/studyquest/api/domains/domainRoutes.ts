@@ -1,6 +1,6 @@
 
 import { Router } from "express";
-import userAuth, { userOrServiceAuth } from "../../../auth/middleware/userAuth.js";
+import { userOrServiceAuth } from "../../../auth/middleware/userAuth.js";
 import {
     createDomainController,
     getDomainsController,
@@ -13,6 +13,7 @@ import {
 
 } from "./domainController.js";
 
+// Defines domain and subdomain management endpoints.
 const router = Router();
 
 router.post("/", userOrServiceAuth, createDomainController);

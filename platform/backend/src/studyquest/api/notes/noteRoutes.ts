@@ -1,6 +1,6 @@
 import express, { Router } from "express";
 
-import userAuth, { userOrServiceAuth, userOrGuestAuth, internalServiceAuth } from "../../../auth/middleware/userAuth.js";
+import { userOrServiceAuth, userOrGuestAuth, internalServiceAuth } from "../../../auth/middleware/userAuth.js";
 
 import {
     createNoteController,
@@ -13,6 +13,7 @@ import {
 } from "./noteController.js";
 
 
+// Defines personal note management and temporary PDF download endpoints.
 const router = Router();
 
 

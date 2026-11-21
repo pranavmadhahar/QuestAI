@@ -1,4 +1,3 @@
-
 FROM python:3.13-slim
 
 # Install uv
@@ -10,17 +9,17 @@ ENV UV_LINK_MODE=copy \
 
 WORKDIR /app
 
-# Copy project files
-COPY platform/rag-worker/pyproject.toml platform/rag-worker/uv.lock ./
+# Copy the RAG worker project
 COPY platform/rag-worker/ ./
 
-# Install locked production dependencies
+# Install locked production dependencies and the project
 RUN uv sync --frozen --no-dev
 
-# Run as non-root
+# Prepare model cache and configure permissions
 RUN mkdir -p /app/model-cache \
     && chown -R nobody:nogroup /app
 
+# Run as non-root
 USER nobody
 
 CMD ["uv", "run", "--no-sync", "python", "worker.py"]

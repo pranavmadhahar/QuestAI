@@ -1,3 +1,4 @@
+"""Resolve uploaded files and extract their contents into LangChain documents."""
 
 import os
 from pathlib import Path
@@ -16,6 +17,8 @@ STORAGE_ROOT = Path(
 
 
 def resolve_file_path(file_path: str) -> Path:
+    """Resolve an uploaded file path within the shared storage root."""
+
     path = Path(file_path)
 
     # Resolve relative paths against the shared storage root.
@@ -35,6 +38,8 @@ def resolve_file_path(file_path: str) -> Path:
 
 
 def load_pdf(file_path: Path) -> list[Document]:
+    """Extract PDF content into documents grouped by section headings."""
+
     doc = DocumentConverter().convert(file_path).document
 
     sections: list[Document] = []
@@ -42,6 +47,8 @@ def load_pdf(file_path: Path) -> list[Document]:
     current_text: list[str] = []
 
     def save_section():
+        """Save the accumulated text as a document section."""
+
         if not current_text:
             return
 
@@ -80,6 +87,8 @@ def load_pdf(file_path: Path) -> list[Document]:
 
 
 def load_file(file_path: str) -> list[Document]:
+    """Load a supported file and return its contents as LangChain documents."""
+
     path = resolve_file_path(file_path)
     extension = path.suffix.lower()
 

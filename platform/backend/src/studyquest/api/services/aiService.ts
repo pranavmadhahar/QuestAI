@@ -1,8 +1,13 @@
+/**
+ * Handles HTTP communication between the Express backend and the AI service,
+ * including chat requests, test submissions, and streamed responses.
+ */
+
 import type { Request, Response } from "express";
 import axios from 'axios';
 import { env } from "../../../config/env.js";
 
-
+// Forward a chat request to the AI service and return its response.
 export async function requestAiService(
     query: string,
     conversationId: string,
@@ -57,7 +62,7 @@ export async function callAiService(
     }
 }
 
-
+// Submit a test answer to the AI service using trusted internal-service credentials.
 export async function requestTestService(
     answer: string,
     sessionId: string,
@@ -135,7 +140,7 @@ export async function callTestService(
 }
 
 
-
+// Stream AI responses from FastAPI and process incoming Server-Sent Events.
 export async function requestAiServiceStream(
     query: string,
     conversationId: string,
@@ -160,6 +165,7 @@ export async function requestAiServiceStream(
     let completePayload: unknown;
     let receivedComplete = false;
 
+    // Parse an SSE event block and handle delta, completion, and error events.
     const processEvent = (block: string) => {
         let eventName = "message";
         const dataLines: string[] = [];

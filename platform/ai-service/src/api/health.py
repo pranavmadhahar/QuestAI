@@ -1,3 +1,5 @@
+"""Expose AI-service health and readiness endpoints."""
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -9,16 +11,22 @@ router = APIRouter()
 
 @router.get("/")
 async def root():
+    """Return a basic AI-service status message."""
+
     return {"message": "QuestAI AI service is running"}
 
 
 @router.get("/health")
 async def health_check():
+    """Confirm that the AI service is responding."""
+
     return {"status": "ok"}
 
 
 @router.get("/ready")
 def readiness_check(request: Request):
+    """Check database connectivity and application initialization."""
+
     try:
         # Check PostgreSQL connectivity.
         with pool.connection() as conn:

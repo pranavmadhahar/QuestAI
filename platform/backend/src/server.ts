@@ -31,6 +31,8 @@ import {
     requestTestService,
 } from "./studyquest/api/services/aiService.js";
 
+
+/** Initialises the Express application, HTTP server, and WebSocket server. */
 const app = express();
 const httpServer = createServer(app);
 
@@ -39,6 +41,7 @@ const wsServer = new WebSocketServer({
     maxPayload: 1024 * 1024,
 });
 
+// Validate the request origin before allowing a WebSocket upgrade.
 httpServer.on("upgrade", (request, socket, head) => {
     const origin = request.headers.origin;
 
@@ -118,7 +121,7 @@ const connectDB = async () => {
 import jwt from "jsonwebtoken";
 import type { IncomingMessage } from "node:http";
 
-
+// Authenticate WebSocket connections using registered-user cookies or guest tokens.
 async function getWebSocketUserId(
     req: IncomingMessage,
 ): Promise<number | null> {
@@ -204,7 +207,7 @@ async function getWebSocketUserId(
 }
 
 
-
+// Create a conversation or update its timestamp while enforcing user ownership.
 async function saveConversation(
     conversationId: string,
     userId: number,
@@ -238,7 +241,7 @@ async function saveConversation(
 }
 
 
-
+// Handle authenticated WebSocket connections and route incoming chat and test messages.
 wsServer.on("connection", async (ws, req) => {
     let userId: number | null;
 
@@ -502,7 +505,7 @@ wsServer.on("connection", async (ws, req) => {
     });
 });
 
-
+// Persist a user's message after verifying ownership of the conversation.
 async function saveUserMessage(
     conversationId: string,
     userId: number,
@@ -529,7 +532,7 @@ async function saveUserMessage(
     }
 }
 
-
+// Persist the AI response and update the conversation's last-modified timestamp.
 async function saveAssistantMessage(
     conversationId: string,
     userId: number,
@@ -697,6 +700,7 @@ connectDB().then(async () => {
             type: "rag_progress",
             data: {
                 file_id: event.file_id,
+                file_name: event.file_name,
                 stage: event.stage,
                 status: event.status,
                 message: event.message,

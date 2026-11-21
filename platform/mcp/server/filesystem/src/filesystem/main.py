@@ -1,3 +1,5 @@
+"""Initialize and run the QuestAI filesystem MCP server."""
+
 from fastmcp import FastMCP
 
 from filesystem.tools.registers import (
@@ -9,6 +11,7 @@ from filesystem.tools.registers import (
 
 mcp = FastMCP("filesystem-mcp-server")
 
+# Register domain, file, and note operations with the MCP server.
 register_domain_tools(mcp)
 register_file_tools(mcp)
 register_note_tools(mcp)

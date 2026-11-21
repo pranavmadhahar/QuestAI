@@ -20,6 +20,7 @@ interface ResetPasswordRequest {
     newPassword: string;
 }
 
+/** Handles the email verification and password reset flow. */
 const ResetPassword = () => {
 
   const context = useContext(AppContext)

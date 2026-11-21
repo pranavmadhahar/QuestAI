@@ -1,4 +1,4 @@
-
+// HTML email template for account verification using a one-time password.
 export const EMAIL_VERIFY_TEMPLATE = `
 <!DOCTYPE html>
 <html lang="en">
@@ -126,7 +126,7 @@ export const EMAIL_VERIFY_TEMPLATE = `
 </html>
 `;
 
-
+// HTML email template for password reset using a one-time password.
 export const PASSWORD_RESET_TEMPLATE = `
 <!DOCTYPE html>
 <html lang="en">

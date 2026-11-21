@@ -9,6 +9,7 @@ import {
 } from "../../../fileStorage.js";
 
 
+// Validate the file extension and determine its MIME type.
 function getFileType(fileName: string): string {
     const extension = path.extname(fileName).toLowerCase();
 

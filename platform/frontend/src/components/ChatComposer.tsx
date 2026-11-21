@@ -1,3 +1,4 @@
+
 import {
   useState,
   type ChangeEvent,
@@ -12,6 +13,7 @@ type ChatComposerProps = {
   placeholder?: string
 }
 
+/** Provides the message input and submission controls for the chat interface. */
 const ChatComposer = ({
   onSend,
   disabled = false,
@@ -30,6 +32,7 @@ const ChatComposer = ({
     setMessage('')
   }
 
+  // Send on Enter; allow Shift + Enter to insert a new line.
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
@@ -37,15 +40,16 @@ const ChatComposer = ({
     }
   }
 
-const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-  setMessage(event.target.value)
+  // Adjust the textarea height to fit its content, up to the maximum height.
+  const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    setMessage(event.target.value)
 
-  event.target.style.height = 'auto'
-  event.target.style.height = `${Math.min(
-    event.target.scrollHeight,
-    160,
-  )}px`
-}
+    event.target.style.height = 'auto'
+    event.target.style.height = `${Math.min(
+      event.target.scrollHeight,
+      160,
+    )}px`
+  }
 
   return (
     <form onSubmit={handleSubmit} className="w-full">

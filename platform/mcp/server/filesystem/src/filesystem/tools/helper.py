@@ -1,13 +1,17 @@
+"""Provide shared configuration and file-resolution helpers for the filesystem MCP server."""
+
 import os
 from pathlib import Path
 
 import httpx
 from dotenv import load_dotenv
 
+# Resolve the MCP project directory and load local development settings.
 MCP_DIR = Path(__file__).resolve().parents[5]
 
 load_dotenv(MCP_DIR / ".env")
 
+# Use the backend's Docker Compose service URL in deployment.
 BACKEND_URL = os.getenv(
     "BACKEND_URL",
     "http://localhost:4000",
@@ -22,6 +26,8 @@ ALLOWED_LOCATIONS = [
 
 
 def get_internal_service_headers(user_id: int) -> dict[str, str]:
+    """Build authentication headers for internal backend requests."""
+
     token = os.getenv("INTERNAL_SERVICE_TOKEN")
 
     if not token:
@@ -37,6 +43,8 @@ async def find_studyquest_file(
     file_name: str,
     user_id: int,
 ) -> dict | None:
+    """Find a user's uploaded StudyQuest file by name."""
+
     async with httpx.AsyncClient() as client:
         response = await client.get(
             f"{BACKEND_URL}/api/studyquest/files/search",
@@ -73,6 +81,8 @@ def find_local_file(file_name: str) -> str | None:
 
 
 async def resolve_source(file_name: str, user_id: int) -> dict:
+    """Resolve a requested file from StudyQuest storage or allowed local directories."""
+
     path = Path(file_name).expanduser()
 
     # First, check whether the supplied path is already a local file.
@@ -110,6 +120,27 @@ async def resolve_source(file_name: str, user_id: int) -> dict:
         return {"source_type": "local", "path": local_file}
 
     raise FileNotFoundError(f"File '{file_name}' not found")
+
+
+def find_subdomain(
+    subdomains: list[dict],
+    name: str,
+) -> dict | None:
+    """Find a subdomain by name within a nested subdomain hierarchy."""
+
+    for subdomain in subdomains:
+        if subdomain["name"] == name:
+            return subdomain
+
+        result = find_subdomain(
+            subdomain.get("subdomains", []),
+            name,
+        )
+
+        if result:
+            return result
+
+    return None
 
 
 async def resolve_upload_destination(

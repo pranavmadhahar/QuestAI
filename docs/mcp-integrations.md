@@ -95,6 +95,7 @@ The main agent currently receives:
 - YouTube research tool.
 - GitHub research tool.
 - Google Drive tool.
+- Knowledge Graph memory tools.
 
 The YouTube and GitHub tools invoke their respective MCP-backed workflows. The filesystem tools are wrapped to inject the authenticated user's identity from the LangGraph runtime context.
 

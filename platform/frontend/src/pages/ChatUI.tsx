@@ -28,6 +28,8 @@ type ChatMessage =
   | { id: string; role: 'assistant'; response: AIServiceResponse }
   | { id: string; role: 'assistant'; streamingText: string }
 
+
+/** Main chat interface coordinating conversations, AI responses, and real-time interactions. */
 const ChatUI = () => {
   const [collapsed, setCollapsed] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -73,7 +75,7 @@ const ChatUI = () => {
     }
   }, [])
 
-
+  // Manage the WebSocket connection, authentication, reconnection, and cleanup.
   useEffect(() => {
     let wsUrl: string
 
@@ -135,7 +137,7 @@ const ChatUI = () => {
             : previous
         )
       }
-
+      // Route incoming server events to their corresponding chat, test, and upload handlers.
       socket.onmessage = (event: MessageEvent<string>) => {
         let message: WebSocketResponseMessage
 
@@ -169,7 +171,7 @@ const ChatUI = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
                 <div style={{ fontWeight: 600, fontSize: '14px' }}>
-                  Interview-Prep.docx
+                  {message.data.file_name}
                 </div>
                 <div style={{ fontSize: '12px', color: '#a1a1aa' }}>
                   RAG processing progress
@@ -410,7 +412,7 @@ const ChatUI = () => {
   }, [backendUrl, isGuest, resetPendingRequest])
 
 
-
+  // Load a saved conversation and restore its messages as the active chat.
   const handleSelectConversation = async (conversationId: string) => {
     if (pendingRequestRef.current) return
 
@@ -484,7 +486,7 @@ const ChatUI = () => {
       setError('')
     }
   }
-
+  // Send a chat request and create placeholders for the user and streaming assistant messages.
   const handleSend = (query: string) => {
     const socket = socketRef.current
 
@@ -527,6 +529,13 @@ const ChatUI = () => {
     }
   }
 
+  const handleExploreQuestAI = () => {
+    handleSend(
+      'Introduce me to QuestAI. Explain its capabilities, how I can ' +
+      'use them, and guide me through getting started.'
+    )
+  }
+
   const handleNewChat = () => {
   // Avoid abandoning an in-flight request or test answer.
     if (pendingRequestRef.current) return
@@ -539,7 +548,7 @@ const ChatUI = () => {
     setError('')
     setIsLoading(false)
   }
-
+  // Validate the active test session and send the user's answer through the WebSocket.
   const handleTestAnswer = (sessionId: string, answer: string, conversationId: string) => {
 
     if (
@@ -577,7 +586,7 @@ const ChatUI = () => {
       resetPendingRequest('Unable to send your message. Please try again.')
     }
   }
-
+  // Render each AI response type using its corresponding message component.
   const renderResponse = (response: AIServiceResponse) => {
     if (response.type === 'standard') {
       if (!('text' in response.data)) {
@@ -644,7 +653,7 @@ const ChatUI = () => {
 
     return <p className="text-sm text-red-400">Unsupported response format.</p>
   }
-
+  // Render the sidebar, conversation history, and message composer.
   return (
     <div className="flex h-dvh overflow-hidden bg-zinc-950">
       <Sidebar
@@ -653,6 +662,7 @@ const ChatUI = () => {
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
         onDeleteConversation={handleDeleteConversation}
+        onExploreQuestAI={handleExploreQuestAI}
         refreshStudyDataKey={refreshStudyDataKey}
         refreshChatHistoryKey={refreshChatHistoryKey}
       />

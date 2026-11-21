@@ -2,6 +2,7 @@
 import { createContext } from "react";
 import type { RagProgressMessage } from "../types/WebSocketMessage";
 
+// Defines the profile information exposed by the application context.
 export interface UserData {
     name: string;
     email: string;
@@ -9,6 +10,7 @@ export interface UserData {
     hasPassword: boolean;
 }
 
+// Defines the shared state and operations available through AppContext.
 interface AppContextType {
     backendUrl: string;
     isLoggedIn: boolean;

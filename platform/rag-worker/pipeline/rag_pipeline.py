@@ -1,3 +1,4 @@
+"""Orchestrate the document-processing stages of the RAG pipeline."""
 
 from pipeline.loader import load_file
 from pipeline.cleaner import clean_documents
@@ -11,6 +12,8 @@ def run_rag_pipeline(
     file_id: int,
     report_progress=None,
 ):
+    """Load, clean, chunk, embed and store an uploaded document."""
+
     def report(stage, status, message):
         if report_progress:
             report_progress(stage, status, message)
@@ -26,6 +29,7 @@ def run_rag_pipeline(
     report("chunking", "started", "Splitting content into chunks")
     chunks = build_chunks(documents)
 
+    # Skip embedding and storage when no usable chunks are produced.
     if not chunks:
         report(
             "chunking",

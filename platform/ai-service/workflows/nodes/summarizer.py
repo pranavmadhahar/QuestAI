@@ -1,10 +1,14 @@
+"""Generate a structured summary of the student's test performance."""
 
 from pydantic import BaseModel
+
 from workflows.llm import llm
 from workflows.state import TestState
 
 
 class TestSummary(BaseModel):
+    """Represent the student's performance summary and feedback."""
+
     summary: str
     strengths: list[str]
     areas_to_improve: list[str]
@@ -12,7 +16,10 @@ class TestSummary(BaseModel):
 
 summary_llm = llm.with_structured_output(TestSummary)
 
+
 def generate_summary(state: TestState):
+    """Summarise test performance and identify strengths and improvement areas."""
+
     total = len(state["questions"])
     score = state["score"]
 

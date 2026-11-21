@@ -1,8 +1,10 @@
 import { useEffect, useRef } from "react";
 
+/** Demonstrates a basic WebSocket connection between React and Express. */
 function WSConnection() {
   const socketRef = useRef<WebSocket | null>(null);
 
+  // Establish the connection, register event handlers, and close it on cleanup.
   useEffect(() => {
     const socket = new WebSocket("ws://localhost:4000");
     socketRef.current = socket;

@@ -1,3 +1,4 @@
+"""Generate study answers using retrieved context and conversation history."""
 
 from langchain_core.prompts import ChatPromptTemplate
 
@@ -54,6 +55,7 @@ Question:
 
 
 def generate_answer(state: StudyState):
+    """Generate a study answer using the available context and conversation history."""
 
     context = "\n\n".join(state.get("context") or [])
     sources = state.get("sources") or []

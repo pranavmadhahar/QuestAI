@@ -2,7 +2,9 @@ import type { Request, Response } from "express";
 import pool from "../../config/database.js";
 
 
-
+/**
+ * Retrieve the authenticated user's profile information for the frontend.
+ */
 export const getUserData = async (req: Request, res: Response) => {
 
     try {

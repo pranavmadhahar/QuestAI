@@ -1,3 +1,5 @@
+/** Provides database operations for creating, retrieving, updating, and deleting personal notes. */
+
 import pool from "../../../config/database.js";
 
 

@@ -1,3 +1,4 @@
+"""Record student answers through LangGraph interrupts."""
 
 from langchain_core.messages import HumanMessage
 from langgraph.types import interrupt

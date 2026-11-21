@@ -1,3 +1,4 @@
+"""Expose the GitHub MCP workflow as a tool for the main agent."""
 
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
@@ -8,7 +9,7 @@ github_graph = create_github_graph()
 
 @tool
 async def github_tool(query: str) -> str:
-    """Search github for relevant repos."""
+    """Search GitHub for repositories relevant to the user's query."""
 
     result = await github_graph.ainvoke({
         "query": query,

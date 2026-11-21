@@ -58,6 +58,7 @@ type SidebarProps = {
   collapsed: boolean
   onToggle: () => void
   onNewChat: () => void
+  onExploreQuestAI: () => void
   onSelectConversation: (conversationId: string) => void
   onDeleteConversation: (conversationId: string) => Promise<void>
   refreshStudyDataKey: number
@@ -71,13 +72,15 @@ const navigationItems = [
   { label: 'Upload Files', icon: Upload },
   { label: 'My Notes', icon: NotebookText },
   { label: 'Google Drive', icon: HardDrive },
-  { label: 'Help & Guide', icon: CircleHelp },
+  { label: 'Explore QuestAI', icon: CircleHelp },
 ]
 
+/** Provides the main application navigation, resource lists, and account actions. */
 const Sidebar = ({
   collapsed,
   onToggle,
   onNewChat,
+  onExploreQuestAI,
   onSelectConversation,
   onDeleteConversation,
   refreshStudyDataKey,
@@ -131,6 +134,7 @@ const Sidebar = ({
   const initial = displayName?.charAt(0).toUpperCase() || '?'
   const canAccessStudyData = isLoggedIn || isGuest
 
+  // Handle the Google Drive OAuth result returned through the URL query.
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const driveStatus = params.get('drive')
@@ -154,7 +158,7 @@ const Sidebar = ({
     )
   }, [location.pathname, location.search, navigate])
 
-
+  // Close the account menu when clicking outside it or pressing Escape.
   useEffect(() => {
     if (!showAccountMenu) return
 
@@ -194,6 +198,7 @@ const Sidebar = ({
     setShowDriveConfirmation(true)
   }
 
+  // Start Google Drive authorization or handle an existing connection.
   const handleConnectGoogleDrive = async () => {
     try {
       setDriveConnecting(true)
@@ -217,7 +222,7 @@ const Sidebar = ({
     }
   }
 
-
+  // Load the user's domain hierarchy and handle loading, errors, and cancellation.
   useEffect(() => {
     let cancelled = false
 
@@ -261,7 +266,7 @@ const Sidebar = ({
     }
   }, [backendUrl, canAccessStudyData, refreshDomainsKey, refreshStudyDataKey])
 
-
+  // Load the user's saved notes and handle loading, errors, and cancellation.
   useEffect(() => {
     let cancelled = false
 
@@ -304,6 +309,7 @@ const Sidebar = ({
     }
   }, [backendUrl, canAccessStudyData, refreshNotesKey, refreshStudyDataKey])
 
+  // Retrieve the conversation history for the current authenticated or guest session.
   const fetchConversations = useCallback(async () => {
   try {
     const { data } = await axios.get(
@@ -467,6 +473,7 @@ const Sidebar = ({
     </div>
   )
 
+  // Recursively render nested subdomains and their files.
   const renderSubdomain = (subdomain: SubdomainNode): React.ReactNode => {
     const isExpanded = Boolean(expandedNodes[subdomain.id])
     const hasChildren =
@@ -508,6 +515,7 @@ const Sidebar = ({
     )
   }
 
+  // Render a domain and its expandable resource hierarchy.
   const renderDomain = (domain: DomainNode) => {
     const isExpanded = Boolean(expandedNodes[domain.id])
     const hasChildren =
@@ -764,6 +772,8 @@ const Sidebar = ({
                     ? onNewChat
                     : label === 'Upload Files'
                       ? () => setShowUploadModal(true)
+                      : label === 'Explore QuestAI'
+                        ? onExploreQuestAI
                         : undefined,
                 )
               )}

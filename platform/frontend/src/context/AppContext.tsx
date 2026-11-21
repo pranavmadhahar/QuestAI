@@ -5,6 +5,8 @@ import type { RagProgressMessage } from "../types/WebSocketMessage";
 import { AppContext } from "./AppContextDefinition";
 import type { UserData } from "./AppContextDefinition";
 
+
+// Attach the guest-session token to outgoing API requests when available.
 axios.interceptors.request.use((config) => {
     const guestToken = sessionStorage.getItem("studyquest_guest_token");
 
@@ -15,6 +17,7 @@ axios.interceptors.request.use((config) => {
     return config;
 });
 
+/** Provides shared authentication, user, and file-processing state to the application. */
 export const AppContextProvider = ({
     children,
 }: {
@@ -33,6 +36,7 @@ export const AppContextProvider = ({
         setIsGuest(false);
     }, []);
 
+    // Retrieve the authenticated user's profile information.
     const getUserData = useCallback(async () => {
         try {
             const { data } = await axios.get(
@@ -52,6 +56,7 @@ export const AppContextProvider = ({
         }
     }, [backendUrl]);
 
+    // Validate the user's authentication state and load their profile.
     const getAuthState = useCallback(async () => {
         try {
             const { data } = await axios.get(
@@ -83,6 +88,7 @@ export const AppContextProvider = ({
         }
     }, [backendUrl, getUserData]);
 
+    // Restore an existing guest session or check regular user authentication on startup.
     const initializeAuth = useCallback(async () => {
         try {
             const guestToken = sessionStorage.getItem(
@@ -133,6 +139,7 @@ export const AppContextProvider = ({
         void initializeAuth();
     }, [initializeAuth]);
 
+    // Create a guest session and persist its token for subsequent API requests.
     const startGuestSession = async (): Promise<boolean> => {
         try {
             const { data } = await axios.post(
@@ -162,6 +169,7 @@ export const AppContextProvider = ({
         }
     };
 
+    // End the current guest session and clear its local state.
     const endGuestSession = async (): Promise<boolean> => {
         try {
             const { data } = await axios.delete(
@@ -191,12 +199,15 @@ export const AppContextProvider = ({
         }
     };
 
+    // Keep uploaded file names available for matching incoming RAG progress events.
     const fileNamesRef = useRef(new Map<number, string>());
 
+    // Temporarily retain progress events received before their upload is registered.
     const pendingProgressRef = useRef(
         new Map<number, RagProgressMessage["data"]>(),
     );
 
+    // Update the corresponding upload toast as the RAG pipeline progresses.
     const handleRagProgress = (
         event: RagProgressMessage["data"],
     ) => {
@@ -225,7 +236,7 @@ export const AppContextProvider = ({
             autoClose: isFailure || isSuccess ? 5000 : false,
         });
     };
-
+    // Register an uploaded file, create its progress toast, and process any pending event.
     const trackFileUpload = (
         fileId: number,
         fileName: string,

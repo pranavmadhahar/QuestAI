@@ -3,7 +3,9 @@ import { mkdir, writeFile, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+// Store temporary PDF downloads in the operating system's temporary directory.
 const DOWNLOAD_DIR = path.join(tmpdir(), "questai-note-downloads");
+// Keep generated downloads available for 15 minutes.
 const DOWNLOAD_TTL = 15 * 60 * 1000;
 
 interface NoteDownload {
@@ -13,8 +15,10 @@ interface NoteDownload {
     expiresAt: number;
 }
 
+// Track temporary downloads, their owners, and their expiration times.
 const downloads = new Map<string, NoteDownload>();
 
+// Save a generated PDF temporarily and register an owner-specific download.
 export async function createNoteDownload(
     userId: number,
     filename: string,
@@ -43,6 +47,7 @@ export async function createNoteDownload(
     };
 }
 
+// Retrieve a download only if it exists, has not expired, and belongs to the requesting user.
 export function getNoteDownload(downloadId: string, userId: number) {
     const download = downloads.get(downloadId);
 
@@ -58,6 +63,7 @@ export function getNoteDownload(downloadId: string, userId: number) {
     return download;
 }
 
+// Remove a download from the registry and delete its temporary file.
 export async function deleteNoteDownload(downloadId: string) {
     const download = downloads.get(downloadId);
 
