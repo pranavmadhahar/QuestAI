@@ -130,49 +130,21 @@ export async function userOrGuestAuth(
 
 // Middleware exclusively for trusted internal service requests.
 export function internalServiceAuth(
-  req: Request,
-  res: Response,
-  next: NextFunction
+    req: Request,
+    res: Response,
+    next: NextFunction,
 ) {
-  const serviceToken = req.headers["x-internal-service-token"];
-  const userIdHeader = req.headers["x-user-id"];
-  const expectedToken = env.INTERNAL_SERVICE_TOKEN;
+    const userId = getInternalServiceUserId(req);
 
-  if (typeof serviceToken !== "string") {
-    return res.status(401).json({
-      success: false,
-      message: "Unauthorized internal request",
-    });
-  }
+    if (userId === null) {
+        return res.status(401).json({
+            success: false,
+            message: "Unauthorized internal request",
+        });
+    }
 
-  const providedBuffer = Buffer.from(serviceToken);
-  const expectedBuffer = Buffer.from(expectedToken);
-
-  // Compare service tokens in constant time to reduce timing-based leakage.
-  const tokenMatches =
-    providedBuffer.length === expectedBuffer.length &&
-    timingSafeEqual(providedBuffer, expectedBuffer);
-
-  // Extract and validate the user ID supplied by the internal service.
-  const userId =
-    typeof userIdHeader === "string" &&
-    /^\d+$/.test(userIdHeader)
-      ? Number(userIdHeader)
-      : NaN;
-
-  if (
-    !tokenMatches ||
-    !Number.isSafeInteger(userId) ||
-    userId <= 0
-  ) {
-    return res.status(401).json({
-      success: false,
-      message: "Unauthorized internal request",
-    });
-  }
-
-  req.user = { id: userId };
-  return next();
+    req.user = { id: userId };
+    return next();
 }
 
 
@@ -187,6 +159,43 @@ export function userOrServiceAuth(
   }
 
   return userOrGuestAuth(req, res, next);
+}
+
+
+// Return the user ID only when the internal service credentials are valid.
+export function getInternalServiceUserId(
+    req: Request,
+): number | null {
+    const serviceToken = req.headers["x-internal-service-token"];
+    const userIdHeader = req.headers["x-user-id"];
+    const expectedToken = env.INTERNAL_SERVICE_TOKEN;
+
+    if (typeof serviceToken !== "string") {
+        return null;
+    }
+
+    const providedBuffer = Buffer.from(serviceToken);
+    const expectedBuffer = Buffer.from(expectedToken);
+
+    const tokenMatches =
+        providedBuffer.length === expectedBuffer.length &&
+        timingSafeEqual(providedBuffer, expectedBuffer);
+
+    const userId =
+        typeof userIdHeader === "string" &&
+        /^\d+$/.test(userIdHeader)
+            ? Number(userIdHeader)
+            : NaN;
+
+    if (
+        !tokenMatches ||
+        !Number.isSafeInteger(userId) ||
+        userId <= 0
+    ) {
+        return null;
+    }
+
+    return userId;
 }
 
 export default userAuth;

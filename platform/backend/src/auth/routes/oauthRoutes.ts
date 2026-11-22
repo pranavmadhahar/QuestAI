@@ -4,12 +4,15 @@ import jwt from 'jsonwebtoken';
 import express from 'express';
 import passport from '../config/passport.js';
 
+import { oauthLimiter } from "../middleware/rateLimiters.js";
+
 // Defines the Google and GitHub OAuth authentication endpoints.
 const oauthRouter = express.Router();
 
 // Google OAuth
 oauthRouter.get(
     '/google',
+    oauthLimiter,
     passport.authenticate('google', { 
         scope: ["profile", "email"],
         session: false 
@@ -60,6 +63,7 @@ oauthRouter.get(
 // GitHub OAuth
 oauthRouter.get(
     '/github',
+    oauthLimiter,
     passport.authenticate('github', { 
         scope: ['user:email'],
         session: false 

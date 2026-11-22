@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
+import { aiRequestLimiter } from "../../../auth/middleware/rateLimiters.js";
 import {
     callAiService,
     callTestService,
@@ -21,10 +22,16 @@ router.get(
     getConversationMessages,
 );
 
-router.post("/:conversation_id", userOrGuestAuth, callAiService);
+router.post(
+    "/:conversation_id",
+    aiRequestLimiter,
+    userOrGuestAuth,
+    callAiService,
+);
 
 router.post(
     "/test/:session_id/answer",
+    aiRequestLimiter,
     userOrGuestAuth,
     callTestService,
 );

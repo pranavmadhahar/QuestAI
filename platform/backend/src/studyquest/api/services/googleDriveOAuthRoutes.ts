@@ -2,6 +2,7 @@
 import { Router } from "express";
 import type { Request, Response } from "express";
 import { userOrGuestAuth } from "../../../auth/middleware/userAuth.js";
+import { oauthLimiter } from "../../../auth/middleware/rateLimiters.js";
 import { env } from "../../../config/env.js";
 
 
@@ -52,6 +53,7 @@ async function callOAuthService(
 // Initiate Google Drive OAuth for the authenticated user.
 router.post(
   "/google-drive/start",
+  oauthLimiter,
   userOrGuestAuth,
   async (req: Request, res: Response) => {
     try {

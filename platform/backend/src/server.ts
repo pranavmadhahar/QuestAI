@@ -1,39 +1,48 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
+
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import express, { type ErrorRequestHandler } from "express";
+import jwt from "jsonwebtoken";
+import multer from "multer";
 import { WebSocket, WebSocketServer } from "ws";
 
-import express from "express";
-import cors from "cors";
-import cookieParser from "cookie-parser";
-import multer from "multer";
-import type { ErrorRequestHandler } from "express";
-
 import { env } from "./config/env.js";
-import { startRagProgressConsumer } from "./messaging/rag-progress-consumer.js";
 import pool from "./config/database.js";
+import { startRagProgressConsumer } from "./messaging/rag-progress-consumer.js";
+
 import authRouter from "./auth/routes/authRoutes.js";
 import userRouter from "./auth/routes/userRoutes.js";
 import oauthRouter from "./auth/routes/oauthRoutes.js";
+import { csrfProtection } from "./auth/middleware/csrfProtection.js";
+import { apiLimiter } from "./auth/middleware/rateLimiters.js";
+
 import domainRoutes from "./studyquest/api/domains/domainRoutes.js";
 import fileRoutes from "./studyquest/api/files/fileRoutes.js";
 import noteRoutes from "./studyquest/api/notes/noteRoutes.js";
 import serviceRoutes from "./studyquest/api/services/serviceRoutes.js";
-import { deleteUserStorage } from "./fileStorage.js";
-
 import googleDriveOAuthRoutes from "./studyquest/api/services/googleDriveOAuthRoutes.js";
+import {
+    requestAiServiceStream,
+    requestTestService,
+} from "./studyquest/api/services/aiService.js";
+
+import { deleteUserStorage } from "./fileStorage.js";
 import {
     addUserConnection,
     removeUserConnection,
     sendToUser,
 } from "./websocket.js";
 
-import {
-    requestAiServiceStream,
-    requestTestService,
-} from "./studyquest/api/services/aiService.js";
-
 
 /** Initialises the Express application, HTTP server, and WebSocket server. */
 const app = express();
+
+app.set(
+    "trust proxy",
+    env.NODE_ENV === "production" ? 1 : false,
+);
+
 const httpServer = createServer(app);
 
 const wsServer = new WebSocketServer({
@@ -64,6 +73,9 @@ app.use(cors({
     origin: env.FRONTEND_URL,
     credentials: true,
 }));
+app.use("/api", apiLimiter);
+app.use("/api", csrfProtection);
+
 
 // API endpoints
 app.get("/", (req, res) =>
@@ -72,6 +84,7 @@ app.get("/", (req, res) =>
 app.use("/api/auth", authRouter);
 app.use("/api/user", userRouter);
 app.use("/api/oauth", oauthRouter);
+
 app.use("/api/studyquest/domains", domainRoutes);
 app.use("/api/studyquest/files", fileRoutes);
 app.use("/api/studyquest/notes", noteRoutes);
@@ -118,8 +131,6 @@ const connectDB = async () => {
     }
 };
 
-import jwt from "jsonwebtoken";
-import type { IncomingMessage } from "node:http";
 
 // Authenticate WebSocket connections using registered-user cookies or guest tokens.
 async function getWebSocketUserId(
@@ -240,9 +251,13 @@ async function saveConversation(
     }
 }
 
+const WS_MESSAGE_LIMIT = 30;
+const WS_MESSAGE_WINDOW_MS = 60 * 1000;
+
 
 // Handle authenticated WebSocket connections and route incoming chat and test messages.
 wsServer.on("connection", async (ws, req) => {
+    const messageTimestamps: number[] = [];
     let userId: number | null;
 
     try {
@@ -259,6 +274,27 @@ wsServer.on("connection", async (ws, req) => {
     console.log("WebSocket client connected");
 
     ws.on("message", async (message) => {
+        if (ws.readyState !== WebSocket.OPEN) return;
+
+        const now = Date.now();
+
+        // Remove timestamps outside the rolling time window.
+        while (
+            messageTimestamps.length > 0 &&
+            messageTimestamps[0] !== undefined &&
+            messageTimestamps[0] <= now - WS_MESSAGE_WINDOW_MS
+        ) {
+            messageTimestamps.shift();
+        }
+
+        // Reject connections exceeding the message limit.
+        if (messageTimestamps.length >= WS_MESSAGE_LIMIT) {
+            ws.close(1008, "Message rate limit exceeded");
+            return;
+        }
+
+        messageTimestamps.push(now);
+
         let data: {
             type?: string;
             query?: string;
