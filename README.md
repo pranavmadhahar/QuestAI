@@ -75,6 +75,40 @@ QuestAI maintains AI workflow state and checkpoints in PostgreSQL, supporting st
 
 ---
 
+## Security & Responsible AI
+
+QuestAI incorporates application-level security controls and AI safety measures to help protect user interactions, application resources and generated content.
+
+### Application Security
+
+- **Input Validation & Sanitisation:** Validate incoming data and sanitise inputs where appropriate.
+- **Secure Cookie Configuration:** Apply secure cookie settings for authentication and session management.
+- **CORS Configuration:** Restrict cross-origin requests to configured origins.
+- **CSRF Protection:** Protect relevant application endpoints against Cross-Site Request Forgery.
+- **Request & Upload Limits:** Enforce request body and file upload size limits.
+- **API Rate Limiting:** Limit request frequency to help prevent abuse.
+- **SQL Injection Prevention:** Use parameterised queries for database operations.
+- **Safe Error Handling:** Handle invalid inputs, unexpected failures and external service errors safely.
+
+### AI Safety & Content Moderation
+
+- **Input Moderation:** Screen incoming user messages using the OpenAI Moderation API.
+- **Output Moderation:** Check AI-generated responses before presenting the final response to users.
+- **Test Question Moderation:** Validate and moderate AI-generated assessment questions before presenting them to users.
+- **Moderation Failure Handling:** Handle moderation API failures safely rather than silently allowing unchecked content through.
+
+### Product Scope & Behavioural Boundaries
+
+QuestAI's first product, StudyQuest, is designed around four core areas:
+
+- Study and learning.
+- Education and knowledge exploration.
+- Research and academic discovery.
+
+The Main Agent instructions establish these product boundaries and guide the agent's behaviour, tool usage and responses within the StudyQuest context.
+
+---
+
 ## Technology Stack
 
 QuestAI brings together modern frontend, backend, AI and infrastructure technologies.
