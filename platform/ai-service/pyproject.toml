@@ -23,6 +23,7 @@ dependencies = [
     "questai-mcp-client",
     "sentence-transformers>=6.1.0",
     "uvicorn",
+    "openai>=3.23.0",
 ]
 
 [tool.setuptools.packages.find]

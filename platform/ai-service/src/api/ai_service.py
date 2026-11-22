@@ -14,6 +14,8 @@ from fastapi.responses import StreamingResponse
 from langgraph.types import Command
 from pydantic import BaseModel
 
+from src.services.moderation import moderate_content
+
 from src.models.schemas import (
     AIServiceResponse,
     StandardData,
@@ -38,6 +40,158 @@ class TestAnswerRequest(BaseModel):
     answer: str
 
 
+async def moderate_input(
+    request: Request,
+    text: str,
+) -> None:
+    """Check user input before executing an AI workflow."""
+
+    try:
+        decision = await moderate_content(
+            client=request.app.state.moderation_client,
+            text=text,
+        )
+
+    except Exception as exc:
+        logger.exception("Input moderation failed")
+
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Content moderation is temporarily unavailable. "
+                "Please try again later."
+            ),
+        ) from exc
+
+    if decision.flagged:
+        logger.warning(
+            "Input moderation flagged content: %s",
+            decision.categories,
+        )
+
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "I can't help with that request. "
+                "Please rephrase it."
+            ),
+        )
+
+
+
+def extract_response_text(response: AIServiceResponse) -> str:
+    """Extract all user-visible text from a structured AI response."""
+
+    data = response.data
+    parts: list[str] = []
+
+    if isinstance(data, StandardData):
+        parts.extend([
+            data.text,
+            data.recovery_notice or "",
+            *data.missing_fields,
+        ])
+
+        for source in data.sources:
+            parts.extend([
+                source.title,
+                source.url,
+                source.description or "",
+            ])
+
+    elif isinstance(data, ContentData):
+        parts.extend([
+            data.title,
+            data.content,
+        ])
+
+        for source in data.sources:
+            parts.extend([
+                source.title,
+                source.url,
+                source.description or "",
+            ])
+
+    elif isinstance(data, TestQuestionData):
+        parts.extend([
+            data.recovery_notice or "",
+            data.question.text,
+            *data.question.options,
+        ])
+
+    elif isinstance(data, TestResultsData):
+        for evaluation in data.evaluations:
+            parts.extend([
+                evaluation.question,
+                evaluation.user_answer,
+                evaluation.correct_answer,
+                evaluation.feedback,
+            ])
+
+        parts.extend([
+            data.summary,
+            *data.strengths,
+            *data.areas_to_improve,
+        ])
+
+    return "\n".join(part for part in parts if part.strip())
+
+
+
+async def moderate_response(
+    request: Request,
+    response: AIServiceResponse,
+) -> tuple[AIServiceResponse, bool]:
+    """Moderate a complete AI response before returning it."""
+
+    try:
+        decision = await moderate_content(
+            client=request.app.state.moderation_client,
+            text=extract_response_text(response),
+        )
+
+    except Exception:
+        logger.exception("Output moderation failed")
+
+        return (
+            AIServiceResponse(
+                type="standard",
+                status="error",
+                conversation_id=response.conversation_id,
+                data=StandardData(
+                    text=(
+                        "I couldn't safely process the response. "
+                        "Please try again."
+                    )
+                ),
+            ),
+            False,
+        )
+
+    if decision.flagged:
+        logger.warning(
+            "Output moderation flagged content: %s",
+            decision.categories,
+        )
+
+        return (
+            AIServiceResponse(
+                type="standard",
+                status="error",
+                conversation_id=response.conversation_id,
+                data=StandardData(
+                    text=(
+                        "I couldn't provide that response. "
+                        "Please try a different request."
+                    )
+                ),
+            ),
+            False,
+        )
+
+    return response, True
+
+
 
 @router.post(
     "/chat/{conversation_id}",
@@ -52,7 +206,17 @@ async def chat(
 
     from workflows.nodes.main_agent import invoke_deep_agent
 
+    await moderate_input(request, req.query)
+
     deep_agent = request.app.state.deep_agent
+
+    async def finalize_response(
+        response: AIServiceResponse,
+    ) -> AIServiceResponse:
+        """Moderate the response before returning it."""
+
+        moderated, _ = await moderate_response(request, response)
+        return moderated
 
     # Step 1: Ask the Main Agent to handle the user's request.
     response = await invoke_deep_agent(
@@ -78,27 +242,31 @@ async def chat(
         ]
 
         if main_response["type"] == "content":
-            return AIServiceResponse(
-                type="content",
-                status="completed",
-                conversation_id=conversation_id,
-                data=ContentData(
-                    title=main_response["title"],
-                    format="markdown",
-                    content=main_response["content"],
-                    sources=sources,
-                ),
+            return await finalize_response(
+                AIServiceResponse(
+                    type="content",
+                    status="completed",
+                    conversation_id=conversation_id,
+                    data=ContentData(
+                        title=main_response["title"],
+                        format="markdown",
+                        content=main_response["content"],
+                        sources=sources,
+                    ),
+                )
             )
 
         if main_response["type"] == "standard":
-            return AIServiceResponse(
-                type="standard",
-                status="completed",
-                conversation_id=conversation_id,
-                data=StandardData(
-                    text=main_response["text"],
-                    sources=sources,
-                ),
+            return await finalize_response(
+                AIServiceResponse(
+                    type="standard",
+                    status="completed",
+                    conversation_id=conversation_id,
+                    data=StandardData(
+                        text=main_response["text"],
+                        sources=sources,
+                    ),
+            )
             )
 
         raise ValueError(
@@ -122,6 +290,9 @@ async def chat(
                 "thread_id": session_id,
             }
         },
+        context={
+            "moderation_client": request.app.state.moderation_client,
+        },
     )
 
     # Step 4: Read recovery metadata AFTER the graph returns.
@@ -140,24 +311,26 @@ async def chat(
         payload = interrupts[0].value
         question = payload["question"]
 
-        return AIServiceResponse(
-            type="test",
-            status="awaiting_answer",
-            conversation_id=conversation_id,
-            session_id=session_id,
-            data=TestQuestionData(
-                question_number=payload["question_number"],
-                question_count=result.get("question_count"),
-                question=TestQuestion(
-                    text=question.get(
-                        "text",
-                        question.get("question", ""),
+        return await finalize_response(
+            AIServiceResponse(
+                type="test",
+                status="awaiting_answer",
+                conversation_id=conversation_id,
+                session_id=session_id,
+                data=TestQuestionData(
+                    question_number=payload["question_number"],
+                    question_count=result.get("question_count"),
+                    question=TestQuestion(
+                        text=question.get(
+                            "text",
+                            question.get("question", ""),
+                        ),
+                        options=question.get("options", []),
                     ),
-                    options=question.get("options", []),
+                    recovery_notice=recovery_notice,
+                    context_origin=context_origin,
                 ),
-                recovery_notice=recovery_notice,
-                context_origin=context_origin,
-            ),
+            )
         )
 
     # Step 6: Handle configuration or context failures.
@@ -174,36 +347,40 @@ async def chat(
         )
 
     if status == "incomplete_configuration":
-        return AIServiceResponse(
-            type="standard",
-            status="incomplete_configuration",
-            conversation_id=conversation_id,
-            session_id=session_id,
-            data=StandardData(
-                text=message,
-                missing_fields=result.get("missing_fields", []),
-                recovery_notice=recovery_notice,
-                context_origin=context_origin,
-            ),
+        return await finalize_response(
+            AIServiceResponse(
+                type="standard",
+                status="incomplete_configuration",
+                conversation_id=conversation_id,
+                session_id=session_id,
+                data=StandardData(
+                    text=message,
+                    missing_fields=result.get("missing_fields", []),
+                    recovery_notice=recovery_notice,
+                    context_origin=context_origin,
+                ),
+            )
         )
 
     if status == "insufficient_context":
-        return AIServiceResponse(
-            type="standard",
-            status="insufficient_context",
-            conversation_id=conversation_id,
-            session_id=session_id,
-            data=StandardData(
-                text=(
-                    recovery_notice
-                    or (
-                        "I couldn't find enough relevant study "
-                        "material or research to create this test."
-                    )
-                ),
-                recovery_notice=recovery_notice,
-                context_origin=context_origin or "unavailable",
-            ),
+        return await finalize_response(
+            AIServiceResponse(
+                    type="standard",
+                    status="insufficient_context",
+                    conversation_id=conversation_id,
+                    session_id=session_id,
+                    data=StandardData(
+                        text=(
+                            recovery_notice
+                            or (
+                                "I couldn't find enough relevant study "
+                                "material or research to create this test."
+                            )
+                        ),
+                        recovery_notice=recovery_notice,
+                        context_origin=context_origin or "unavailable",
+                    ),
+            )
         )
 
     raise RuntimeError(
@@ -293,8 +470,17 @@ async def chat_stream(
                             "Unsupported Main Agent response type."
                         )
 
-                    complete_data = final_response.model_dump(mode="json")
-                    complete_data["download_action"] = download_action
+                    moderated_response, approved = await moderate_response(
+                        request,
+                        final_response,
+                    )
+
+                    complete_data = moderated_response.model_dump(
+                        mode="json"
+                    )
+
+                    if approved and download_action:
+                        complete_data["download_action"] = download_action
 
                     yield sse_event("complete", complete_data)
                     return
@@ -313,6 +499,9 @@ async def chat_stream(
                     },
                     config={
                         "configurable": {"thread_id": session_id}
+                    },
+                    context={
+                        "moderation_client": request.app.state.moderation_client,
                     },
                 )
 
@@ -393,9 +582,14 @@ async def chat_stream(
                             f"Unhandled Test Graph outcome: {status}"
                         )
 
+                moderated_response, _ = await moderate_response(
+                    request,
+                    final_response,
+                )
+
                 yield sse_event(
                     "complete",
-                    final_response.model_dump(mode="json"),
+                    moderated_response.model_dump(mode="json"),
                 )
                 return
 
@@ -405,6 +599,8 @@ async def chat_stream(
                 "error",
                 {"message": "The request could not be completed."},
             )
+
+    await moderate_input(request, req.query)
 
     return StreamingResponse(
         generate(),
@@ -471,10 +667,23 @@ async def submit_test_answer(
             detail="Test is not waiting for an answer.",
         )
 
+    await moderate_input(request, req.answer)
+
+    async def finalize_response(
+        response: AIServiceResponse,
+    ) -> AIServiceResponse:
+        """Moderate the response before returning it."""
+
+        moderated, _ = await moderate_response(request, response)
+        return moderated
+
     # Resume only after all validation checks pass.
     result = await test_graph.ainvoke(
         Command(resume=req.answer),
         config=config,
+        context={
+            "moderation_client": request.app.state.moderation_client,
+        },
     )
 
     # Keep your existing response-building logic below.
@@ -487,39 +696,43 @@ async def submit_test_answer(
         payload = interrupts[0].value
         question = payload["question"]
 
-        return AIServiceResponse(
+        return await finalize_response(
+            AIServiceResponse(
+                type="test",
+                status="awaiting_answer",
+                conversation_id=conversation_id,
+                session_id=session_id,
+                data=TestQuestionData(
+                    question_number=payload["question_number"],
+                    question_count=result.get("question_count"),
+                    question=TestQuestion(
+                        text=question.get(
+                            "text",
+                            question.get("question", ""),
+                        ),
+                        options=question.get("options", []),
+                    ),
+                    recovery_notice=recovery_notice,
+                    context_origin=context_origin,
+                ),
+            )
+        )
+
+    return await finalize_response(
+        AIServiceResponse(
             type="test",
-            status="awaiting_answer",
+            status="completed",
             conversation_id=conversation_id,
             session_id=session_id,
-            data=TestQuestionData(
-                question_number=payload["question_number"],
-                question_count=result.get("question_count"),
-                question=TestQuestion(
-                    text=question.get(
-                        "text",
-                        question.get("question", ""),
-                    ),
-                    options=question.get("options", []),
-                ),
+            data=TestResultsData(
+                evaluations=result["evaluations"],
+                score=result["score"],
+                question_count=result["question_count"],
+                summary=result["summary"],
+                strengths=result.get("strengths", []),
+                areas_to_improve=result.get("areas_to_improve", []),
                 recovery_notice=recovery_notice,
                 context_origin=context_origin,
             ),
         )
-
-    return AIServiceResponse(
-        type="test",
-        status="completed",
-        conversation_id=conversation_id,
-        session_id=session_id,
-        data=TestResultsData(
-            evaluations=result["evaluations"],
-            score=result["score"],
-            question_count=result["question_count"],
-            summary=result["summary"],
-            strengths=result.get("strengths", []),
-            areas_to_improve=result.get("areas_to_improve", []),
-            recovery_notice=recovery_notice,
-            context_origin=context_origin,
-        ),
     )

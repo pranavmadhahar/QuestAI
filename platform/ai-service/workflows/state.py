@@ -3,6 +3,7 @@
 from typing import TypedDict, Literal, Annotated, NotRequired, NewType
 from langgraph.graph.message import add_messages
 from langchain_core.messages import BaseMessage
+from openai import AsyncOpenAI
 
 
 
@@ -59,3 +60,8 @@ class MCPState(TypedDict):
     query: str
     messages: Annotated[list[BaseMessage], add_messages]
 
+
+class TestContext(TypedDict):
+    """Provide runtime dependencies for the test workflow."""
+
+    moderation_client: AsyncOpenAI

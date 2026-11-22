@@ -102,7 +102,7 @@ class TestEvaluation(BaseModel):
     feedback: str
 
 
-class TestResultsData(BaseModel):
+class TestResultsData(RecoveryMetadata):
     """Represent the final results and summary of a test session."""
 
     evaluations: list[TestEvaluation]

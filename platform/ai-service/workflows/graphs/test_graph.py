@@ -17,13 +17,16 @@ from workflows.conditional_edges.test_route import (
     source_route,
     recovery_route,
 )
-from workflows.state import TestState
+from workflows.state import TestState, TestContext
 
 
 def create_test_graph(checkpointer=None):
     """Create and compile the test workflow with an optional checkpointer."""
 
-    workflow = StateGraph(TestState)
+    workflow = StateGraph(
+        TestState,
+        context_schema=TestContext,
+    )
 
     workflow.add_node("resolve_sources", resolve_test_sources)
     workflow.add_node("retrieve_context", retrieve_test_context)

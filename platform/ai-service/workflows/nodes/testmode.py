@@ -1,10 +1,19 @@
 """Generate test questions from the user's resolved study context."""
 
+import logging
 from pydantic import BaseModel
 from workflows.llm import llm
+from langchain_core.messages import HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
+from langgraph.runtime import Runtime
 
-from workflows.state import TestState
+from src.services.moderation import moderate_content
+from workflows.state import TestContext, TestState
+
+
+logger = logging.getLogger(__name__)
+
+MAX_QUESTION_ATTEMPTS = 3
 
 
 class TestQuestion(BaseModel):
@@ -59,8 +68,35 @@ Generate the next question."""
 ])
 
 
-def generate_question(state: TestState):
-    """Generate the next test question and append it to the question list."""
+def is_valid_question(
+    question: TestQuestion,
+    test_type: str,
+) -> bool:
+    """Validate a generated question against the requested test type."""
+
+    if not question.question.strip() or not question.answer.strip():
+        return False
+
+    if test_type == "mcq":
+        return (
+            len(question.options) == 4
+            and all(option.strip() for option in question.options)
+            and question.answer.strip() in [
+                option.strip() for option in question.options
+            ]
+        )
+
+    if test_type == "open_ended":
+        return len(question.options) == 0
+
+    return False
+
+
+async def generate_question(
+    state: TestState,
+    runtime: Runtime[TestContext],
+):
+    """Generate and moderate a question before saving it."""
 
     questions = state.get("questions", [])
 
@@ -71,8 +107,55 @@ def generate_question(state: TestState):
         questions=questions,
     )
 
-    response = test_llm.invoke(messages)
+    for attempt in range(MAX_QUESTION_ATTEMPTS):
+        response = await test_llm.ainvoke(messages)
 
-    return {
-        "questions": questions + [response.model_dump()]
-    }
+        if not is_valid_question(response, state["test_type"]):
+            messages.append(
+                HumanMessage(
+                    content=(
+                        "Your previous generated question did not follow the required "
+                        "test format. Generate a new question that strictly follows "
+                        "the original instructions."
+                    )
+                )
+            )
+            continue
+
+        moderation_text = "\n".join([
+            response.question,
+            *response.options,
+            response.answer,
+        ])
+
+        decision = await moderate_content(
+            client=runtime.context["moderation_client"],
+            text=moderation_text,
+        )
+
+        if not decision.flagged:
+            return {
+                "questions": questions + [response.model_dump()]
+            }
+
+        logger.warning(
+            "Generated test question flagged by moderation "
+            "(attempt %s/%s): %s",
+            attempt + 1,
+            MAX_QUESTION_ATTEMPTS,
+            decision.categories,
+        )
+
+        messages.append(
+            HumanMessage(
+                content=(
+                    "The previous candidate did not pass content "
+                    "moderation. Generate a different, appropriate "
+                    "question that follows the original instructions."
+                )
+            )
+        )
+
+    raise RuntimeError(
+        "Unable to generate a test question that passes moderation."
+    )

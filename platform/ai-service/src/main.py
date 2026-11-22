@@ -15,7 +15,7 @@ import logging
 
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
-from openai import RateLimitError
+from openai import AsyncOpenAI, RateLimitError
 
 from core.checkpointer import get_checkpointer
 from core.database import close_pool, open_pool
@@ -30,9 +30,15 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """Initialize application resources and manage their lifecycle."""
 
+    moderation_client = None
+
     try:
-        # Initialize shared database and MCP resources.
+        # Initialize shared resources.
         open_pool()
+
+        moderation_client = AsyncOpenAI()
+        app.state.moderation_client = moderation_client
+
         await load_tools()
 
         # Import workflows after MCP tools have been initialized.
@@ -51,6 +57,9 @@ async def lifespan(app: FastAPI):
             yield
 
     finally:
+        if moderation_client is not None:
+            await moderation_client.close()
+
         close_pool()
 
 
