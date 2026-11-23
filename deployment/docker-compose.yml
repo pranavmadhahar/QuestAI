@@ -30,7 +30,7 @@ services:
 
   ai-service:
     build:
-      context: ../..
+      context: ..
       dockerfile: platform/ai-service/Dockerfile
     restart: unless-stopped
     environment:
@@ -57,7 +57,7 @@ services:
 
   rag-worker:
     build:
-      context: ../..
+      context: ..
       dockerfile: platform/rag-worker/Dockerfile
     restart: unless-stopped
     environment:
@@ -70,7 +70,7 @@ services:
       HF_HOME: /app/model-cache
       STUDYQUEST_STORAGE_ROOT: /app/storage/studyquest/users
     volumes:
-      - ../../storage/studyquest/users:/app/storage/studyquest/users
+      - ../storage/studyquest/users:/app/storage/studyquest/users
       - rag_model_cache:/app/model-cache
     depends_on:
       postgres:
@@ -80,7 +80,7 @@ services:
 
   backend:
     build:
-      context: ../..
+      context: ..
       dockerfile: platform/backend/Dockerfile
     restart: unless-stopped
     environment:
@@ -107,7 +107,7 @@ services:
       AI_SERVICE_URL: http://ai-service:8000
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672
     volumes:
-      - ../../storage/studyquest/users:/app/storage/studyquest/users
+      - ../storage/studyquest/users:/app/storage/studyquest/users
     depends_on:
       postgres:
         condition: service_healthy
@@ -118,7 +118,7 @@ services:
 
   frontend:
     build:
-      context: ../..
+      context: ..
       dockerfile: platform/frontend/Dockerfile
       args:
         VITE_BACKEND_URL: ""
@@ -130,8 +130,8 @@ services:
   
   google-drive-mcp:
     build:
-      context: ../..
-      dockerfile: platform/deployment/google-drive-mcp.Dockerfile
+      context: ..
+      dockerfile: deployment/google-drive-mcp.Dockerfile
     restart: unless-stopped
     environment:
       MCP_TRANSPORT: http
