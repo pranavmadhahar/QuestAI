@@ -15,29 +15,34 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         libgomp1 \
+        python3 \
+        make \
+        g++ \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python 3.13
 RUN uv python install 3.13
 
+# Prepare application directory for the non-root user
 WORKDIR /app
 
+RUN chown node:node /app
+
+USER node
+
 # Preserve the existing repository structure
-COPY platform/ai-service/ /app/platform/ai-service/
-COPY platform/mcp/ /app/platform/mcp/
+COPY --chown=node:node platform/ai-service/ /app/platform/ai-service/
+COPY --chown=node:node platform/mcp/ /app/platform/mcp/
 
 # Install Python projects using their lockfiles
 RUN uv sync --project /app/platform/ai-service --frozen --no-dev \
     && uv sync --project /app/platform/mcp/server/math --frozen --no-dev \
-    && uv sync --project /app/platform/mcp/server/filesystem --frozen --no-dev
+    && uv sync --project /app/platform/mcp/server/filesystem --frozen --no-dev \
+    && uv cache clean
 
-# Install Knowledge Graph Node dependencies
-RUN npm --prefix /app/platform/mcp/server/knowledgegraph ci --omit=dev
-
-# Allow the non-root user to run the services
-RUN chown -R node:node /app/platform/ai-service /app/platform/mcp
-
-USER node
+# Install production dependencies without running the package's prepare script
+RUN npm --prefix /app/platform/mcp/server/knowledgegraph ci --omit=dev --ignore-scripts \
+    && npm --prefix /app/platform/mcp/server/knowledgegraph rebuild better-sqlite3
 
 WORKDIR /app/platform/ai-service
 

@@ -22,8 +22,9 @@ RUN npm ci --omit=dev
 COPY --from=build /app/dist ./dist
 COPY platform/database/migrations/ /database/migrations/
 
+# Prepare writable storage for the runtime user
 RUN mkdir -p /app/storage/studyquest/users \
-    && chown -R node:node /app
+    && chown node:node /app/storage/studyquest/users
 
 USER node
 

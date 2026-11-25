@@ -2,7 +2,6 @@
 name = "questai-math-mcp-server"
 version = "0.1.0"
 description = "Math MCP server for QuestAI"
-readme = "README.md"
 authors = [
     { name = "pranav", email = "pranav.madhahar@gmail.com" }
 ]

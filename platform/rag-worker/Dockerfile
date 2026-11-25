@@ -1,3 +1,4 @@
+
 FROM python:3.13-slim
 
 # Install uv
@@ -9,15 +10,19 @@ ENV UV_LINK_MODE=copy \
 
 WORKDIR /app
 
-# Copy the RAG worker project
-COPY platform/rag-worker/ ./
+# Give the runtime user ownership of the application directory
+RUN chown nobody:nogroup /app
+
+# Copy the RAG worker project with appropriate ownership
+COPY --chown=nobody:nogroup platform/rag-worker/ ./
 
 # Install locked production dependencies and the project
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev \
+    && uv cache clean
 
-# Prepare model cache and configure permissions
+# Prepare writable model cache for the runtime user
 RUN mkdir -p /app/model-cache \
-    && chown -R nobody:nogroup /app
+    && chown nobody:nogroup /app/model-cache
 
 # Run as non-root
 USER nobody

@@ -2,7 +2,6 @@
 name = "questai-mcp-client"
 version = "0.1.0"
 description = "Reusable MCP client for QuestAI"
-readme = "README.md"
 authors = [
     { name = "pranav", email = "pranav.madhahar@gmail.com" }
 ]
