@@ -466,15 +466,31 @@ const Login = () => {
                     </div>
                 </section>
 
-                {/* Shared footer: both messages stay on the same baseline */}
-                <footer className="hidden lg:grid lg:grid-cols-2 lg:absolute lg:bottom-7 lg:left-0 lg:right-0">
-                    <p className="px-16 text-xs text-zinc-600">
+                {/* Shared footer */}
+                <footer className="absolute bottom-5 left-0 right-0 grid grid-cols-1 gap-3 px-5 text-center sm:grid-cols-2 sm:px-10 lg:grid-cols-2 lg:bottom-7">
+
+                    <p className="text-xs text-zinc-600 lg:px-6 lg:text-left">
                         QuestAI · Learn something new every day.
                     </p>
 
-                    <p className="px-12 text-center text-[11px] text-zinc-600">
-                        By continuing, you agree to use QuestAI responsibly.
-                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11px] text-zinc-600 lg:justify-end lg:px-6">
+                        <span>By continuing, you agree to use QuestAI responsibly.</span>
+
+                        <a
+                            href="/privacy/"
+                            className="transition-colors hover:text-zinc-300"
+                        >
+                            Privacy Policy
+                        </a>
+
+                        <a
+                            href="/terms/"
+                            className="transition-colors hover:text-zinc-300"
+                        >
+                            Terms of Service
+                        </a>
+                    </div>
+
                 </footer>
 
             </div>
