@@ -144,8 +144,6 @@ services:
       GOOGLE_DRIVE_MCP_CLIENT_ID: ${GOOGLE_DRIVE_MCP_CLIENT_ID:?Set Google Drive client ID}
       GOOGLE_DRIVE_MCP_CLIENT_SECRET: ${GOOGLE_DRIVE_MCP_CLIENT_SECRET:?Set Google Drive client secret}
       GOOGLE_DRIVE_MCP_SCOPES: ${GOOGLE_DRIVE_MCP_SCOPES:-}
-    ports:
-      - "3100:3100"
     volumes:
       - google_drive_mcp_data:/data
 
