@@ -56,6 +56,8 @@ services:
   rag-worker:
     image: ghcr.io/pranavmadhahar/questai-rag-worker:latest
     restart: unless-stopped
+    group_add:
+      - "2000"
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -77,6 +79,8 @@ services:
   backend:
     image: ghcr.io/pranavmadhahar/questai-backend:latest
     restart: unless-stopped
+    group_add:
+      - "2000"
     environment:
       NODE_ENV: production
       PORT: 4000
