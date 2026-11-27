@@ -1,0 +1,7 @@
+{
+    email pranav.madhahar@gmail.com
+}
+
+questai.co.in, www.questai.co.in {
+    reverse_proxy frontend:80
+}
