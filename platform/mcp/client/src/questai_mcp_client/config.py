@@ -72,6 +72,10 @@ SERVERS = {
             "filesystem.main"
         ],
         "cwd": str(FILESYSTEM_DIR),
+        "env": {
+            "INTERNAL_SERVICE_TOKEN": os.environ["INTERNAL_SERVICE_TOKEN"],
+            "BACKEND_URL": os.environ["BACKEND_URL"],
+        },
     },
     "fetch": {
         "transport": "stdio",
