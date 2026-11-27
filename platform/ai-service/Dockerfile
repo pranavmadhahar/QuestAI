@@ -15,6 +15,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
         libgomp1 \
+        libpq5 \
         python3 \
         make \
         g++ \
