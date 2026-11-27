@@ -1,10 +1,15 @@
 """Define the YouTube MCP agent and its available tools."""
 
+import logging
+
 from langchain_core.messages import SystemMessage
 
 from workflows.llm import llm
 from workflows.state import MCPState
 from tool_registry.tool_sets import youtube_tools
+
+
+logger = logging.getLogger(__name__)
 
 
 YOUTUBE_SYSTEM_PROMPT = """
@@ -81,4 +86,27 @@ async def youtube_mcp_agent(state: MCPState):
     ]
 
     response = await llm_with_tools.ainvoke(messages)
+
+    for tool_call in response.tool_calls:
+        args = tool_call.get("args", {})
+        page_token = args.get("pageToken") if isinstance(args, dict) else None
+
+        logger.info(
+            "YouTube LLM tool call: name=%s, argument_keys=%s, "
+            "pageToken_type=%s, pageToken_length=%s, "
+            "pageToken_contains_tool_syntax=%s",
+            tool_call.get("name"),
+            list(args.keys()) if isinstance(args, dict) else [],
+            type(page_token).__name__,
+            len(page_token) if isinstance(page_token, str) else None,
+            (
+                isinstance(page_token, str)
+                and (
+                    "functions." in page_token
+                    or "to=" in page_token
+                    or page_token.startswith(")")
+                )
+            ),
+        )
+
     return {"messages": [response]}
