@@ -58,6 +58,9 @@ services:
     restart: unless-stopped
     group_add:
       - "2000"
+    entrypoint: ["sh", "-c"]
+    command:
+      - "umask 0002; exec uv run --no-sync python worker.py"
     environment:
       DB_HOST: postgres
       DB_PORT: 5432
@@ -81,6 +84,9 @@ services:
     restart: unless-stopped
     group_add:
       - "2000"
+    entrypoint: ["sh", "-c"]
+    command:
+      - "umask 0002; exec /usr/local/bin/docker-entrypoint.sh node dist/server.js"
     environment:
       NODE_ENV: production
       PORT: 4000
