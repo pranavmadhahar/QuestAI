@@ -133,6 +133,7 @@ services:
       MCP_TRANSPORT: http
       MCP_HTTP_HOST: 0.0.0.0
       MCP_HTTP_PORT: 3100
+      MCP_HTTP_ALLOWED_HOSTS: google-drive-mcp
       MCP_TEAM_MODE: ${MCP_TEAM_MODE:-true}
       MCP_TEAM_ISSUER_URL: ${MCP_TEAM_ISSUER_URL:?Set MCP_TEAM_ISSUER_URL}
       MCP_TEAM_STORE: ${MCP_TEAM_STORE:-file}
