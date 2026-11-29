@@ -4,6 +4,8 @@ from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 from workflows.graphs.youtube_graph import create_youtube_graph
 
+
+# Initialize the YouTube research graph.
 youtube_graph = create_youtube_graph()
 
 
