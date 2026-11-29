@@ -17,6 +17,7 @@ from core.oauth_storage import (
 
 from src.config.settings import (
     GOOGLE_DRIVE_MCP_URL,
+    GOOGLE_DRIVE_MCP_RESOURCE_URL,
     MCP_OAUTH_CALLBACK_URL,
 )
 
@@ -66,6 +67,15 @@ def get_google_drive_mcp_url():
         raise RuntimeError("GOOGLE_DRIVE_MCP_URL is not configured.")
 
     return GOOGLE_DRIVE_MCP_URL.rstrip("/")
+
+
+def get_google_drive_mcp_resource_url():
+    if not GOOGLE_DRIVE_MCP_RESOURCE_URL:
+        raise RuntimeError(
+            "GOOGLE_DRIVE_MCP_RESOURCE_URL is not configured."
+        )
+
+    return GOOGLE_DRIVE_MCP_RESOURCE_URL
 
 
 def get_mcp_callback_url():
@@ -159,7 +169,7 @@ async def start_google_drive_oauth(user_id: int):
     storage = create_oauth_storage(user_id, SERVER_KEY)
 
     provider = OAuthClientProvider(
-        server_url=get_google_drive_mcp_url(),
+        server_url=get_google_drive_mcp_resource_url(),
         client_metadata=create_oauth_metadata(),
         storage=storage,
         redirect_handler=redirect_handler,

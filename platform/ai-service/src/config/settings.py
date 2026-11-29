@@ -24,6 +24,7 @@ MCP_OAUTH_ENCRYPTION_KEY = os.getenv("MCP_OAUTH_ENCRYPTION_KEY")
 
 # Google Drive MCP and OAuth callback configuration.
 GOOGLE_DRIVE_MCP_URL = os.getenv("GOOGLE_DRIVE_MCP_URL")
+GOOGLE_DRIVE_MCP_RESOURCE_URL = os.getenv("GOOGLE_DRIVE_MCP_RESOURCE_URL")
 MCP_OAUTH_CALLBACK_URL = os.getenv("MCP_OAUTH_CALLBACK_URL")
 
 # Validate the environment variables required to start the AI service.
