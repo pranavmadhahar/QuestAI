@@ -1,6 +1,7 @@
 """Define the main QuestAI agent, response structures, and execution workflows."""
 
 import logging
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -929,10 +930,18 @@ def create_main_agent(checkpointer=None):
         ],
     )
 
+    download_directory = Path.home() / "Downloads"
+
     deep_agent = create_deep_agent(
         model=llm,
         tools=tools,
-        system_prompt=system_prompt,
+        system_prompt=(
+            system_prompt
+            + f"\n\nGoogle Drive download directory: {download_directory}\n"
+            "Always use this absolute directory as localPath when "
+            "downloading files from Google Drive. Use the exact "
+            "downloaded path for subsequent filesystem operations."
+        ),
         response_format=MainAgentResponse,
         checkpointer=checkpointer,
         context_schema=StudyQuestContext,
