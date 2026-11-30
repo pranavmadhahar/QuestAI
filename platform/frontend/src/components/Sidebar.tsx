@@ -1,4 +1,3 @@
-
 import { useCallback, useContext, useEffect, useState, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import axios from 'axios'
@@ -344,7 +343,7 @@ const Sidebar = ({
     let isMounted = true
 
     const checkGoogleDriveStatus = async () => {
-      if (!isLoggedIn || isGuest) {
+      if (!isLoggedIn && !isGuest) {
         setDriveConnected(false)
         return
       }

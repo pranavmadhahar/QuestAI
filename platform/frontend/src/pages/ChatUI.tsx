@@ -1,4 +1,3 @@
-
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify';
 import axios from 'axios'
@@ -257,14 +256,28 @@ const ChatUI = () => {
           const downloadAction = response.data.download_action
 
           if (downloadAction?.action === 'download_file') {
-            const link = document.createElement('a')
+            void axios.get(
+              `${backendUrl}/api/studyquest/notes/downloads/${downloadAction.download_id}`,
+              {
+                withCredentials: true,
+                responseType: 'blob',
+              },
+            ).then(({ data }) => {
+              const url = URL.createObjectURL(data)
+              const link = document.createElement('a')
 
-            link.href = `${backendUrl}/api/studyquest/notes/downloads/${downloadAction.download_id}`
-            link.download = downloadAction.filename
+              link.href = url
+              link.download = downloadAction.filename
 
-            document.body.appendChild(link)
-            link.click()
-            link.remove()
+              document.body.appendChild(link)
+              link.click()
+              link.remove()
+
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+            }).catch((error) => {
+              console.error('Note download failed:', error)
+              toast.error('Unable to download note. Please try again.')
+            })
           }
 
           if (
