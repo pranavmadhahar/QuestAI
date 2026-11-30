@@ -1,13 +1,64 @@
 """Provide authenticated Google Drive operations through an AI-powered tool."""
 
+from pathlib import Path
+from uuid import uuid4
+
 from langchain.tools import ToolRuntime
 from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
-from workflows.llm import llm
 from langgraph.prebuilt import ToolNode
 
+from workflows.llm import llm
 from workflows.runtime_context import StudyQuestContext
 from core.mcp_oauth_flow import get_google_drive_tools
+
+
+def redirect_download_paths(response):
+    """Redirect Google Drive downloads into the shared Downloads directory."""
+
+    updated_tool_calls = []
+
+    for tool_call in response.tool_calls:
+        tool_name = (
+            tool_call["name"]
+            .replace("_", "")
+            .replace("-", "")
+            .lower()
+        )
+
+        if not tool_name.endswith("downloadfile"):
+            updated_tool_calls.append(tool_call)
+            continue
+
+        args = dict(tool_call["args"])
+        requested_path = args.get("localPath")
+
+        if not isinstance(requested_path, str) or not requested_path.strip():
+            raise ValueError(
+                "Google Drive downloadFile requires a valid localPath."
+            )
+
+        filename = Path(requested_path).name
+
+        if filename in {"", ".", ".."}:
+            raise ValueError("Invalid Google Drive download filename.")
+
+        download_directory = (
+            Path.home() / "Downloads" / uuid4().hex
+        )
+
+        download_directory.mkdir(parents=True, exist_ok=False)
+
+        args["localPath"] = str(download_directory / filename)
+
+        updated_tool_calls.append({
+            **tool_call,
+            "args": args,
+        })
+
+    return response.model_copy(
+        update={"tool_calls": updated_tool_calls}
+    )
 
 
 @tool
@@ -40,14 +91,15 @@ async def googledrive_tool(
     # ToolNode executes the selected MCP tools.
     tool_node = ToolNode(tools)
 
-    messages = [
-        HumanMessage(content=query)
-    ]
+    messages = [HumanMessage(content=query)]
 
     # Execute the tool-calling loop.
     for _ in range(8):
 
         response = await llm_with_tools.ainvoke(messages)
+
+        # Enforce the shared download directory before tool execution.
+        response = redirect_download_paths(response)
 
         messages.append(response)
 
