@@ -9,6 +9,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastmcp>=2.0.0",
     "httpx>=0.28.1",
+    "markdown>=3.7,<4",
     "reportlab>=5.1.0",
 ]
 

@@ -4,18 +4,29 @@ from __future__ import annotations
 
 import io
 import sys
+from html.parser import HTMLParser
+from urllib.parse import urlparse
+from xml.sax.saxutils import escape
 
 import httpx
+import markdown
 
+from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import (
+    ParagraphStyle,
+    getSampleStyleSheet,
+)
 from reportlab.lib.units import inch
 from reportlab.platypus import (
+    HRFlowable,
     Paragraph,
+    Preformatted,
     SimpleDocTemplate,
     Spacer,
+    Table,
+    TableStyle,
 )
-from xml.sax.saxutils import escape
 
 from ..helper import (
     BACKEND_URL,
@@ -109,6 +120,401 @@ async def get_note(user_id: int, note_id: int) -> dict:
 
 
 
+
+
+class MarkdownHtmlTreeParser(HTMLParser):
+    """Build a simple tree from Markdown-generated HTML."""
+
+    VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr",
+        "img", "input", "link", "meta", "param", "source",
+        "track", "wbr",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+
+        self.root = {
+            "tag": "root",
+            "attrs": {},
+            "children": [],
+        }
+        self.stack = [self.root]
+
+    def handle_starttag(self, tag, attrs):
+        node = {
+            "tag": tag,
+            "attrs": dict(attrs),
+            "children": [],
+        }
+
+        self.stack[-1]["children"].append(node)
+
+        if tag not in self.VOID_TAGS:
+            self.stack.append(node)
+
+    def handle_endtag(self, tag):
+        for index in range(len(self.stack) - 1, 0, -1):
+            if self.stack[index]["tag"] == tag:
+                del self.stack[index:]
+                break
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+        if tag not in self.VOID_TAGS:
+            self.handle_endtag(tag)
+
+    def handle_data(self, data):
+        self.stack[-1]["children"].append(data)
+
+
+def _render_inline(children):
+    """Convert inline HTML elements into ReportLab paragraph markup."""
+
+    rendered = []
+
+    for child in children:
+        if isinstance(child, str):
+            rendered.append(escape(child))
+            continue
+
+        tag = child["tag"]
+        attrs = child["attrs"]
+        content = _render_inline(child["children"])
+
+        wrappers = {
+            "strong": ("<b>", "</b>"),
+            "b": ("<b>", "</b>"),
+            "em": ("<i>", "</i>"),
+            "i": ("<i>", "</i>"),
+            "del": ("<strike>", "</strike>"),
+            "s": ("<strike>", "</strike>"),
+            "code": ('<font name="Courier">', "</font>"),
+        }
+
+        if tag in wrappers:
+            opening, closing = wrappers[tag]
+            rendered.append(f"{opening}{content}{closing}")
+
+        elif tag == "a":
+            href = attrs.get("href", "")
+            scheme = urlparse(href).scheme.lower()
+
+            if scheme in ("http", "https", "mailto"):
+                safe_href = escape(href, quote=True)
+                rendered.append(
+                    f'<link href="{safe_href}">{content}</link>'
+                )
+            else:
+                rendered.append(content)
+
+        elif tag == "br":
+            rendered.append("<br/>")
+
+        elif tag == "img":
+            rendered.append(escape(attrs.get("alt", "")))
+
+        else:
+            # Preserve the contents of unsupported inline elements.
+            rendered.append(content)
+
+    return "".join(rendered)
+
+
+def _text_content(node):
+    """Extract plain text from an HTML subtree."""
+
+    parts = []
+
+    for child in node["children"]:
+        if isinstance(child, str):
+            parts.append(child)
+        else:
+            parts.append(_text_content(child))
+
+    return "".join(parts)
+
+
+def _render_list(node, styles, depth=0):
+    """Render ordered and unordered lists, including nested lists."""
+
+    story = []
+    ordered = node["tag"] == "ol"
+
+    try:
+        counter = int(node["attrs"].get("start", 1))
+    except (TypeError, ValueError):
+        counter = 1
+
+    for item in node["children"]:
+        if isinstance(item, str) or item["tag"] != "li":
+            continue
+
+        bullet = f"{counter}." if ordered else "•"
+        counter += 1
+
+        first_content = True
+        inline_parts = []
+
+        def flush_inline():
+            nonlocal first_content
+
+            text = "".join(inline_parts).strip()
+            inline_parts.clear()
+
+            if not text:
+                return
+
+            style = ParagraphStyle(
+                f"MarkdownListDepth{depth}",
+                parent=styles["BodyText"],
+                leftIndent=18 * (depth + 1),
+                bulletIndent=18 * depth,
+                spaceAfter=4,
+            )
+
+            story.append(
+                Paragraph(
+                    text,
+                    style,
+                    bulletText=bullet if first_content else None,
+                )
+            )
+
+            first_content = False
+
+        for child in item["children"]:
+            if isinstance(child, str):
+                inline_parts.append(escape(child))
+                continue
+
+            tag = child["tag"]
+
+            if tag in ("ul", "ol"):
+                flush_inline()
+                story.extend(
+                    _render_list(child, styles, depth + 1)
+                )
+                first_content = False
+
+            elif tag == "p":
+                flush_inline()
+
+                paragraph = _render_inline(child["children"]).strip()
+
+                if paragraph:
+                    style = ParagraphStyle(
+                        f"MarkdownListDepth{depth}",
+                        parent=styles["BodyText"],
+                        leftIndent=18 * (depth + 1),
+                        bulletIndent=18 * depth,
+                        spaceAfter=4,
+                    )
+
+                    story.append(
+                        Paragraph(
+                            paragraph,
+                            style,
+                            bulletText=bullet if first_content else None,
+                        )
+                    )
+
+                    first_content = False
+
+            else:
+                inline_parts.append(_render_inline([child]))
+
+        flush_inline()
+
+    return story
+
+
+def _render_table(node, styles):
+    """Render a Markdown table as a ReportLab table."""
+
+    rows = []
+
+    def collect_rows(current):
+        for child in current["children"]:
+            if isinstance(child, str):
+                continue
+
+            if child["tag"] == "tr":
+                rows.append(child)
+            elif child["tag"] in ("thead", "tbody", "tfoot"):
+                collect_rows(child)
+
+    collect_rows(node)
+
+    if not rows:
+        return []
+
+    table_data = []
+    has_header = False
+
+    cell_style = ParagraphStyle(
+        "MarkdownTableCell",
+        parent=styles["BodyText"],
+        fontSize=8,
+        leading=10,
+        spaceAfter=0,
+    )
+
+    header_style = ParagraphStyle(
+        "MarkdownTableHeader",
+        parent=cell_style,
+        fontName="Helvetica-Bold",
+    )
+
+    for row_index, row in enumerate(rows):
+        cells = []
+
+        for cell in row["children"]:
+            if isinstance(cell, str):
+                continue
+
+            if cell["tag"] not in ("th", "td"):
+                continue
+
+            is_header = cell["tag"] == "th"
+
+            if row_index == 0 and is_header:
+                has_header = True
+
+            cell_content = _render_inline(cell["children"]).strip()
+
+            cells.append(
+                Paragraph(
+                    cell_content or " ",
+                    header_style if is_header else cell_style,
+                )
+            )
+
+        if cells:
+            table_data.append(cells)
+
+    if not table_data:
+        return []
+
+    column_count = max(len(row) for row in table_data)
+
+    # Keep rows rectangular if a Markdown row has missing cells.
+    for row in table_data:
+        row.extend(
+            [Paragraph(" ", cell_style)] * (column_count - len(row))
+        )
+
+    available_width = A4[0] - (2 * inch)
+
+    table = Table(
+        table_data,
+        colWidths=[available_width / column_count] * column_count,
+        repeatRows=1 if has_header else 0,
+        hAlign="LEFT",
+    )
+
+    commands = [
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]
+
+    if has_header:
+        commands.append(
+            ("BACKGROUND", (0, 0), (-1, 0), colors.lightgrey)
+        )
+
+    table.setStyle(TableStyle(commands))
+
+    return [table]
+
+
+def _render_blocks(nodes, styles, in_quote=False):
+    """Recursively convert block-level HTML elements into flowables."""
+
+    story = []
+
+    for node in nodes:
+        if isinstance(node, str):
+            continue
+
+        tag = node["tag"]
+        children = node["children"]
+
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            level = min(int(tag[1]), 3)
+            text = _render_inline(children).strip()
+
+            if text:
+                story.append(
+                    Paragraph(text, styles[f"Heading{level}"])
+                )
+
+        elif tag == "p":
+            text = _render_inline(children).strip()
+
+            if text:
+                style = (
+                    styles["Quote"]
+                    if in_quote
+                    else styles["BodyText"]
+                )
+                story.append(Paragraph(text, style))
+
+        elif tag in ("ul", "ol"):
+            story.extend(_render_list(node, styles))
+
+        elif tag == "blockquote":
+            story.extend(
+                _render_blocks(children, styles, in_quote=True)
+            )
+
+        elif tag == "pre":
+            code_style = ParagraphStyle(
+                "MarkdownCode",
+                fontName="Courier",
+                fontSize=8,
+                leading=10,
+                leftIndent=8,
+                rightIndent=8,
+                spaceBefore=6,
+                spaceAfter=8,
+                backColor=colors.whitesmoke,
+            )
+
+            story.append(
+                Preformatted(
+                    _text_content(node),
+                    code_style,
+                )
+            )
+
+        elif tag == "table":
+            story.extend(_render_table(node, styles))
+
+        elif tag == "hr":
+            story.append(
+                HRFlowable(
+                    width="100%",
+                    thickness=0.5,
+                    color=colors.grey,
+                    spaceBefore=8,
+                    spaceAfter=8,
+                )
+            )
+
+        elif tag in ("div", "section", "article"):
+            story.extend(
+                _render_blocks(children, styles, in_quote)
+            )
+
+    return story
+
+
 async def download_note(user_id: int, note_id: int) -> dict:
     """Generate a PDF for an existing StudyQuest note."""
 
@@ -130,7 +536,7 @@ async def download_note(user_id: int, note_id: int) -> dict:
         if not isinstance(content, str) or not content.strip():
             return {"error": "The requested note has no content."}
 
-        # 2. Create a PDF in memory.
+        # 2. Convert Markdown content into ReportLab flowables.
         pdf_buffer = io.BytesIO()
 
         document = SimpleDocTemplate(
@@ -144,16 +550,42 @@ async def download_note(user_id: int, note_id: int) -> dict:
 
         styles = getSampleStyleSheet()
 
+        styles.add(
+            ParagraphStyle(
+                "Quote",
+                parent=styles["BodyText"],
+                leftIndent=18,
+                textColor=colors.darkgrey,
+                spaceBefore=5,
+                spaceAfter=8,
+            )
+        )
+
+        markdown_html = markdown.markdown(
+            content,
+            extensions=[
+                "fenced_code",
+                "sane_lists",
+                "tables",
+            ],
+            output_format="xhtml",
+        )
+
+        html_parser = MarkdownHtmlTreeParser()
+        html_parser.feed(markdown_html)
+        html_parser.close()
+
         story = [
             Paragraph(escape(title.strip()), styles["Title"]),
             Spacer(1, 0.25 * inch),
-            Paragraph(
-                escape(content).replace("\n", "<br/>"),
-                styles["BodyText"],
+            *_render_blocks(
+                html_parser.root["children"],
+                styles,
             ),
         ]
 
         document.build(story)
+
 
         # 3. Retrieve the generated PDF bytes.
         pdf_buffer.seek(0)
