@@ -48,6 +48,8 @@ services:
       GITHUB_PERSONAL_ACCESS_TOKEN: ${GITHUB_PERSONAL_ACCESS_TOKEN:-}
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:?Set OPENAI_API_KEY in .env}
+    volumes:
+      - mcp_file_handoff:/home/node/Downloads
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,6 +146,7 @@ services:
       GOOGLE_DRIVE_MCP_SCOPES: ${GOOGLE_DRIVE_MCP_SCOPES:-}
     volumes:
       - google_drive_mcp_data:/data
+      - mcp_file_handoff:/home/node/Downloads
 
   caddy:
     image: caddy:2
@@ -164,5 +167,6 @@ volumes:
   rabbitmq_data:
   rag_model_cache:
   google_drive_mcp_data:
+  mcp_file_handoff:
   caddy_data:
   caddy_config:
