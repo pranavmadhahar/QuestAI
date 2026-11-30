@@ -293,6 +293,17 @@ async def get_google_drive_tools(user_id: int):
     return await client.get_tools()
 
 
+async def is_google_drive_connected(user_id: int) -> bool:
+    """Check whether a user has stored Google Drive OAuth credentials."""
+
+    if not isinstance(user_id, int) or user_id <= 0:
+        raise ValueError("A valid user ID is required.")
+
+    tokens = await get_tokens(user_id, SERVER_KEY)
+
+    return tokens is not None
+
+
 async def disconnect_google_drive(user_id: int):
     """Cancel the user's pending OAuth flows and remove their stored credentials."""
 

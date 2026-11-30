@@ -1,6 +1,6 @@
-
 import {
   useState,
+  useRef,
   type ChangeEvent,
   type SyntheticEvent,
   type KeyboardEvent,
@@ -20,6 +20,7 @@ const ChatComposer = ({
   placeholder = "Explore, discover, research...",
 }: ChatComposerProps) => {
   const [message, setMessage] = useState('')
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const handleSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -30,6 +31,10 @@ const ChatComposer = ({
 
     onSend(trimmedMessage)
     setMessage('')
+
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto'
+    }
   }
 
   // Send on Enter; allow Shift + Enter to insert a new line.
@@ -60,6 +65,7 @@ const ChatComposer = ({
       >
         {/* Message input */}
         <textarea
+          ref={textareaRef}
           value={message}
           onChange={handleChange}
           onKeyDown={handleKeyDown}

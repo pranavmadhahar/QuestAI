@@ -50,6 +50,39 @@ async function callOAuthService(
 }
 
 
+// Check whether the authenticated user's Google Drive account is connected.
+router.get(
+  "/google-drive/status",
+  userOrGuestAuth,
+  async (req: Request, res: Response) => {
+    try {
+      const userId = req.user?.id;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: "Authentication required.",
+        });
+      }
+
+      const data = await callOAuthService(
+        "/status",
+        "GET",
+        userId
+      );
+
+      return res.json(data);
+
+    } catch (error) {
+      console.error("Google Drive status check failed:", error);
+
+      return res.status(502).json({
+        error: "Unable to check Google Drive connection status.",
+      });
+    }
+  }
+);
+
+
 // Initiate Google Drive OAuth for the authenticated user.
 router.post(
   "/google-drive/start",

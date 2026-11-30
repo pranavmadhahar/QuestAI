@@ -27,7 +27,10 @@ import type { Conversation } from '../types/Conversation'
 import { AppContext } from '../context/AppContextDefinition'
 import { assets } from '../assets/assets'
 import UploadFilesModal from './UploadFilesModal'
-import { connectGoogleDrive } from '../services/googleDriveService'
+import {
+  connectGoogleDrive,
+  getGoogleDriveStatus,
+} from '../services/googleDriveService'
 
 type FileNode = {
   id: string
@@ -105,7 +108,9 @@ const Sidebar = ({
   const [showUploadModal, setShowUploadModal] = useState(false)
   const [showDriveConfirmation, setShowDriveConfirmation] = useState(false)
   const [driveConnecting, setDriveConnecting] = useState(false)
+  const [driveConnected, setDriveConnected] = useState(false)
   const [showAccountMenu, setShowAccountMenu] = useState(false)
+  const [refreshDriveStatusKey, setRefreshDriveStatusKey] = useState(0)
 
   const accountMenuRef = useRef<HTMLDivElement>(null)
   
@@ -142,6 +147,9 @@ const Sidebar = ({
     if (!driveStatus) return
 
     if (driveStatus === 'connected') {
+      setDriveConnected(true)
+      setActiveItem('Google Drive')
+      setRefreshDriveStatusKey((previous) => previous + 1)
       toast.success('Google Drive connected successfully.')
     } else if (driveStatus === 'error') {
       toast.error('Google Drive connection failed.')
@@ -211,8 +219,7 @@ const Sidebar = ({
       }
 
       if (result.status === 'already_connected') {
-        toast.success('Google Drive is already connected.')
-        setShowDriveConfirmation(false)
+        setDriveConnected(true)
       }
     } catch (error) {
       console.error('Google Drive connection failed:', error)
@@ -331,6 +338,39 @@ const Sidebar = ({
       setConversations([])
     }
   }, [isLoggedIn, isGuest, fetchConversations, refreshChatHistoryKey])
+
+
+  useEffect(() => {
+    let isMounted = true
+
+    const checkGoogleDriveStatus = async () => {
+      if (!isLoggedIn || isGuest) {
+        setDriveConnected(false)
+        return
+      }
+
+      try {
+        const { connected } = await getGoogleDriveStatus(backendUrl)
+
+        if (isMounted) {
+          setDriveConnected(connected)
+        }
+      } catch (error) {
+        console.error('Google Drive status check failed:', error)
+
+        if (isMounted) {
+          setDriveConnected(false)
+        }
+      }
+    }
+
+    checkGoogleDriveStatus()
+
+    return () => {
+      isMounted = false
+    }
+  }, [backendUrl, isLoggedIn, isGuest, refreshDriveStatusKey])
+
 
   const handleLogout = async () => {
     try {
@@ -763,6 +803,11 @@ const Sidebar = ({
                 >
                   <Icon size={19} strokeWidth={1.8} className="shrink-0" />
                   {!collapsed && <span className="flex-1 text-left">{label}</span>}
+                  {!collapsed && label === 'Google Drive' && driveConnected && (
+                    <span className="rounded-full border border-teal-500/20 bg-teal-500/10 px-1.5 py-0.5 text-[10px] font-medium text-teal-300">
+                      Connected
+                    </span>
+                  )}
                 </button>
               ) : (
                 renderItem(
@@ -1062,6 +1107,7 @@ const Sidebar = ({
 
       </aside>
 
+
       {showDriveConfirmation && (
         <div
           className="fixed inset-0 z-50 flex items-center
@@ -1077,7 +1123,8 @@ const Sidebar = ({
           >
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center
-                justify-center rounded-lg bg-teal-500/10">
+                justify-center rounded-lg bg-teal-500/10"
+              >
                 <HardDrive size={20} className="text-teal-300" />
               </div>
 
@@ -1085,44 +1132,64 @@ const Sidebar = ({
                 id="drive-modal-title"
                 className="text-base font-semibold text-zinc-100"
               >
-                Connect Google Drive?
+                {driveConnected
+                  ? 'Google Drive Connected'
+                  : 'Connect Google Drive?'}
               </h2>
             </div>
 
             <p className="text-sm leading-relaxed text-zinc-400">
-              Authorize QuestAI to access your Google Drive
-              through a secure connection.
+              {driveConnected
+                ? 'Your Google Drive account is already connected to QuestAI.'
+                : 'Authorize QuestAI to access your Google Drive through a secure connection.'}
             </p>
 
             <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="button"
-                disabled={driveConnecting}
-                onClick={() => setShowDriveConfirmation(false)}
-                className="rounded-lg px-4 py-2 text-sm
-                  text-zinc-400 transition-colors
-                  hover:bg-zinc-800 hover:text-zinc-100
-                  disabled:opacity-50"
-              >
-                Cancel
-              </button>
+              {driveConnected ? (
+                <button
+                  type="button"
+                  onClick={() => setShowDriveConfirmation(false)}
+                  className="rounded-lg border border-teal-400/30
+                    bg-teal-500/15 px-4 py-2 text-sm
+                    font-medium text-teal-300
+                    transition-colors hover:bg-teal-500/25
+                    hover:text-teal-200"
+                >
+                  Done
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={driveConnecting}
+                    onClick={() => setShowDriveConfirmation(false)}
+                    className="rounded-lg px-4 py-2 text-sm
+                      text-zinc-400 transition-colors
+                      hover:bg-zinc-800 hover:text-zinc-100
+                      disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
 
-              <button
-                type="button"
-                disabled={driveConnecting}
-                onClick={() => void handleConnectGoogleDrive()}
-                className="rounded-lg border border-teal-400/30
-                  bg-teal-500/15 px-4 py-2 text-sm
-                  font-medium text-teal-300
-                  transition-colors hover:bg-teal-500/25
-                  hover:text-teal-200 disabled:opacity-50"
-              >
-                {driveConnecting ? 'Connecting...' : 'Yes, connect'}
-              </button>
+                  <button
+                    type="button"
+                    disabled={driveConnecting}
+                    onClick={() => void handleConnectGoogleDrive()}
+                    className="rounded-lg border border-teal-400/30
+                      bg-teal-500/15 px-4 py-2 text-sm
+                      font-medium text-teal-300
+                      transition-colors hover:bg-teal-500/25
+                      hover:text-teal-200 disabled:opacity-50"
+                  >
+                    {driveConnecting ? 'Connecting...' : 'Yes, connect'}
+                  </button>
+                </>
+              )}
             </div>
           </div>
         </div>
       )}
+
 
       {showUploadModal && (
         <UploadFilesModal

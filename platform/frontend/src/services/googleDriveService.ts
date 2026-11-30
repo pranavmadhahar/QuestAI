@@ -30,3 +30,16 @@ export async function disconnectGoogleDrive(
         { withCredentials: true },
     );
 }
+
+
+// Check whether the user's Google Drive account is connected.
+export async function getGoogleDriveStatus(
+    backendUrl: string,
+): Promise<{ connected: boolean }> {
+    const { data } = await axios.get<{ connected: boolean }>(
+        `${backendUrl}/api/oauth/google-drive/status`,
+        { withCredentials: true },
+    );
+
+    return data;
+}

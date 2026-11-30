@@ -12,6 +12,7 @@ from core.mcp_oauth_flow import (
     start_google_drive_oauth,
     complete_google_drive_oauth,
     disconnect_google_drive,
+    is_google_drive_connected,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,29 @@ class OAuthCallbackRequest(BaseModel):
 
     code: str
     state: str
+
+
+@router.get("/google-drive/status")
+async def google_drive_connection_status(
+    user_id: int = Header(alias="x-user-id"),
+    _: None = Depends(require_internal_service),
+):
+    """Return the authenticated user's Google Drive connection status."""
+
+    if user_id <= 0:
+        raise HTTPException(status_code=400, detail="Invalid user ID.")
+
+    try:
+        connected = await is_google_drive_connected(user_id)
+
+        return {"connected": connected}
+
+    except Exception:
+        logger.exception("Failed to check Google Drive connection status")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to check Google Drive connection status.",
+        )
 
 
 @router.post("/google-drive/start")
