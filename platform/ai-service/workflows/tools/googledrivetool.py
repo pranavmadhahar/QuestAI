@@ -67,11 +67,20 @@ async def googledrive_tool(
     runtime: ToolRuntime[StudyQuestContext],
 ) -> str:
     """
-    Search, retrieve, create, update, and manage files in the
-    user's connected Google Drive.
+    Perform operations exclusively on the user's connected Google Drive.
 
-    Use this tool whenever the user requests an action involving
-    their Google Drive.
+    Use this tool only when the user explicitly requests an action
+    within Google Drive, such as searching, listing, downloading,
+    uploading, creating folders, moving files, or updating Drive files.
+
+    Do not use this tool to create, modify, or select QuestAI domains.
+
+    Important:
+    - A QuestAI domain is not a Google Drive folder.
+    - Importing a Google Drive file into a QuestAI domain is a
+    QuestAI operation, not a Google Drive move operation.
+    - Never move or reorganize a Google Drive file unless the user
+    explicitly requests a change to its Google Drive location.
     """
 
     user_id = runtime.context.user_id
