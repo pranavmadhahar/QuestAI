@@ -1,15 +1,26 @@
- <h1 align="center">QuestAI</h1>
-<p align="center">
+<div align="center">
+
+<h1>QuestAI</h1>
+
+<p>
   <strong>Every quest leads somewhere...</strong>
 </p>
-<p align="center">An AI-powered learning and research platform.</p>
-<p align="center">
+
+<p>
+  An AI-powered learning and research platform.
+</p>
+
+<p>
   <em>Explore ideas. Build knowledge. Challenge yourself. Turn curiosity into understanding.</em>
 </p>
 
+<p align="center">
+  <a href="https://questai.co.in">🌐 Live Application: questai.co.in</a>
+</p>
+
+</div>
+
 ---
-
-
 
 ## About QuestAI
 
@@ -20,6 +31,64 @@ Built around an **immersive, fluid, intuitive and user-centric experience**, Que
 **Natural language is the interface. Interaction brings it to life.**
 
 Rather than relying on conventional navigation and disconnected workflows, QuestAI brings application operations, knowledge management, learning and research into one continuous conversational experience. Users can express their intentions naturally, interact with contextual UI components and accomplish tasks through AI-orchestrated workflows.
+
+## Motivation & Learning Journey
+
+QuestAI is the culmination of a learning journey that began with exploring individual technologies and gradually progressed towards building a larger, interconnected application.
+
+Over the months leading up to QuestAI, I focused on learning and experimenting with several technologies through short courses and individual hands-on projects. I documented these experiments and published their code on GitHub as part of my learning journey series.
+
+Although these projects helped me understand individual technologies independently, I wanted to go further. I wanted to understand how these technologies could work together within a real application, with multiple services, responsibilities, dependencies and communication patterns.
+
+I had also built **HireQuest**, an earlier full-stack AI application that served as an inspiration and gave me an initial opportunity to explore the integration of frontend, backend and AI capabilities.
+
+With QuestAI, I deliberately chose a project that stretched beyond my existing skill level. I wasn't starting with the knowledge of how to design and integrate a system of this complexity. Learning how to do that was one of the primary objectives.
+
+Throughout its development, I focused on understanding the higher-level architecture, the responsibilities of individual components, how services communicate, how data flows through the system and the reasoning behind important technical decisions.
+
+This meant moving beyond implementing isolated features and exploring broader engineering concepts such as service boundaries, authentication across services, asynchronous processing, real-time communication, AI orchestration, retrieval pipelines, external tool integrations and deployment.
+
+I used AI assistance as a development and learning companion throughout this process, while actively engaging with architectural decisions, implementation logic, technical trade-offs and problem-solving.
+
+### Prior Technical Learning & Preparation
+
+Before undertaking QuestAI, I explored the following technologies and concepts through focused learning exercises and practical implementations:
+
+| Area                                  | Technologies & Concepts                                            |
+| ------------------------------------- | ------------------------------------------------------------------ |
+| Caching and Data Management           | Redis                                                              |
+| Real-time Communication               | WebSockets                                                         |
+| Messaging and Asynchronous Processing | Messaging Queues, BullMQ, RabbitMQ                                 |
+| Database Technologies                 | PostgreSQL                                                         |
+| Database Extensions and Data Types    | pgvector, JSONB                                                    |
+| AI Tool Integration                   | Model Context Protocol (MCP), custom server and client development |
+| Authentication and Authorization      | Authentication, Authorization, OAuth 2.0, Passport.js              |
+
+These learning projects provided the groundwork for understanding individual technologies before attempting to integrate them into a larger application.
+
+QuestAI became the next step in that journey: bringing together much of what I had learned and exploring the architectural and engineering challenges involved in integrating these technologies into a cohesive system.
+
+### QuestAI as a Reusable Engineering Foundation
+
+I also see QuestAI as an evolving engineering reference for future projects.
+
+Throughout its development, I explored and integrated technologies and architectural patterns that I had previously studied independently. This gave me the opportunity to understand not only how individual technologies work, but also how they interact within a larger application.
+
+For example, the authentication implementation brings together email/password authentication, Google and GitHub OAuth, email verification, password recovery and guest sessions.
+
+Having studied and integrated these capabilities into one application, I now have a practical implementation to revisit, understand and adapt when building future projects.
+
+I intend to follow the same approach with other areas of the system, including database architecture, background processing, real-time communication, RAG pipelines, MCP integrations and deployment.
+
+The objective isn't to blindly reuse existing code. It's to understand the underlying patterns, their trade-offs and their dependencies so that I can make better architectural decisions and adapt them to different requirements.
+
+**I didn't build QuestAI because I already knew how to build a system like this. I built it because I wanted to learn how.**
+
+QuestAI is both a product and a learning project. It represents an important step in moving from understanding individual technologies in isolation to understanding how they function as parts of a larger software system.
+
+It isn't the end of that learning process, but a foundation I can build upon, revisit and improve as I take on more ambitious engineering challenges.
+
+---
 
 ## Key Features
 
@@ -55,7 +124,11 @@ Discover relevant educational videos through conversational searches. Explore vi
 
 ### 7. Google Drive Integration
 
-Connect your Google Drive and manage documents through natural language interactions. Browse and search files, download documents into your workspace, and upload or move documents between your personal knowledge base and Google Drive.
+Connect your Google Drive through individual user authorization and work with files that QuestAI is permitted to access.
+
+QuestAI uses Google's `drive.file` OAuth scope, which limits access to files created by the application or explicitly selected or opened through a supported authorization flow. It does not provide unrestricted access to the user's entire Drive.
+
+The integration supports QuestAI-managed file workflows, subject to the available Drive tools and file-level permissions. Importing arbitrary existing Drive files requires an explicit supported file-selection flow.
 
 ### 8. Research & Knowledge Discovery
 
@@ -252,11 +325,11 @@ Detailed technical documentation is maintained separately to keep the root READM
 
 ## Project Status
 
-QuestAI is an actively developed project.
+QuestAI is deployed and accessible at [questai.co.in](https://questai.co.in).
 
-The core application services, conversational workflows, knowledge management, document processing, AI integrations and containerised deployment configuration are being developed as part of the project.
+The application brings together its core services, conversational workflows, knowledge management, document processing, AI integrations and containerised architecture.
 
-The current focus is on completing integration testing, validating the containerised environment and preparing the platform for deployment.
+The project is now focused on refinement, validation and showcasing the completed application.
 
 ---
 
