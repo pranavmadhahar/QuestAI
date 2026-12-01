@@ -37,12 +37,12 @@ Replace placeholder values with your own credentials and configuration.
 For Docker deployment, environment variables are maintained centrally in:
 
 ```text
-platform/deployment/.env
+deployment/.env
 ```
 
 The deployment directory also contains a `.env.example` file.
 
-Docker Compose uses this configuration to supply the required values to individual containers. Variables are passed to containers through the Compose service configuration; the presence of a variable in the central file does not automatically expose it to every container.
+Docker Compose uses this configuration to supply values to individual containers. Variables are passed to containers through the Compose service configuration; the presence of a variable in the central file does not automatically expose it to every container.
 
 Local development and deployment use different connection addresses and storage paths. Configure the appropriate values for each environment.
 
@@ -75,15 +75,7 @@ Location: `platform/backend/.env`
 | `JWT_SECRET` | Secret used for signing and verifying JWTs. |
 | `INTERNAL_SERVICE_TOKEN` | Shared secret used for authentication between trusted internal services. |
 
-**Generating secrets**
-
-Generate a strong random JWT secret:
-
-```bash
-openssl rand -hex 32
-```
-
-Generate the internal service token:
+Generate strong random secrets:
 
 ```bash
 openssl rand -hex 32
@@ -167,6 +159,8 @@ The `VITE_` prefix is required by Vite to expose the variable to frontend applic
 
 **Important:** Variables exposed through the `VITE_` prefix are included in the client-side application bundle. Never store secrets, API keys, passwords, or private credentials in frontend environment variables.
 
+The production frontend uses the same-origin application configuration baked into its image. It does not require a separate frontend environment file in the Docker Compose deployment.
+
 ## 4. AI Service Environment Variables
 
 Location: `platform/ai-service/.env`
@@ -189,11 +183,19 @@ Obtain an API key from the OpenAI platform.
 
 Obtain the API key from LangSmith. Tracing can be disabled by setting `LANGSMITH_TRACING=false`.
 
+These variables are supported by both local AI service configuration and the Docker deployment. Docker Compose passes them into the AI service container from deployment/.env.
+
 ### PostgreSQL
 
 The AI service uses the shared PostgreSQL database.
 
-Configure `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` using the database credentials.
+Configure the following variables using the database credentials:
+
+- `DB_HOST`
+- `DB_PORT`
+- `DB_NAME`
+- `DB_USER`
+- `DB_PASSWORD`
 
 ### Internal Service Authentication
 
@@ -209,7 +211,7 @@ openssl rand -hex 32
 
 Use the same value as the backend wherever this authentication mechanism is required.
 
-### Google Drive OAuth
+### Google Drive OAuth Integration
 
 | Variable | Description |
 |---|---|
@@ -250,6 +252,12 @@ Local development example:
 
 ```env
 GOOGLE_DRIVE_MCP_URL=http://localhost:3100/mcp
+```
+
+In Docker deployment, the Compose configuration supplies the internal service URL:
+
+```text
+http://google-drive-mcp:3100/mcp
 ```
 
 ## 5. MCP Environment Variables
@@ -298,6 +306,8 @@ GOOGLE_DRIVE_MCP_TOKEN_PATH=/home/your_username/.config/google-drive-mcp/tokens.
 ```
 
 Ensure the required directories exist and the relevant process has permission to read or write the files.
+
+These paths describe the local standalone MCP configuration. They are separate from the Team Mode configuration used by the deployed Google Drive MCP server.
 
 ### PostgreSQL
 
@@ -355,41 +365,134 @@ STUDYQUEST_STORAGE_ROOT=/home/your_username/Den/QuestAI/storage/studyquest/users
 
 **Important:** The backend and RAG worker must access the same physical storage directory. The RAG worker needs access to uploaded files when processing jobs received through RabbitMQ.
 
-For Docker deployment, both containers must mount the shared persistent storage volume at the same container path.
+For Docker deployment, both containers mount the shared persistent storage directory at the same container path:
+
+```text
+/app/storage/studyquest/users
+```
 
 ## 7. Docker Deployment Configuration
 
-Location: `platform/deployment/.env`
+Location: `deployment/.env`
 
-Unlike local development, Docker deployment uses a central environment file.
+Docker deployment uses a central environment file. The following variables are consumed by the current Docker Compose configuration.
 
-The file contains the configuration required by the services defined in Docker Compose, including:
+### PostgreSQL
 
-- PostgreSQL connection settings.
-- RabbitMQ connection settings.
-- Backend application and authentication settings.
-- AI service API and OAuth settings.
-- External integration credentials.
-- Google Drive MCP configuration.
-- Persistent storage configuration.
+| Variable | Description |
+|---|---|
+| `DB_NAME` | PostgreSQL database name. |
+| `DB_USER` | PostgreSQL username. |
+| `DB_PASSWORD` | PostgreSQL password. |
 
-Only the variables required by each container should be passed through the Compose service configuration.
+### RabbitMQ
 
-### Localhost vs Docker Service Names
+| Variable | Description |
+|---|---|
+| `RABBITMQ_USER` | RabbitMQ username. |
+| `RABBITMQ_PASSWORD` | RabbitMQ password. |
 
-A key difference between local development and Docker deployment is service addressing.
+Compose constructs the internal RabbitMQ connection URL using these credentials.
 
-| Connection | Local development | Docker deployment |
-|---|---|---|
-| PostgreSQL | `localhost` | PostgreSQL Compose service name |
-| RabbitMQ | `localhost` | RabbitMQ Compose service name |
-| Backend | `localhost:4000` | Backend Compose service name and port |
-| AI Service | `localhost:8000` | AI service Compose service name and port |
-| Google Drive MCP | `localhost:3100` | Google Drive MCP Compose service name and port |
+### Backend
+
+| Variable | Description |
+|---|---|
+| `JWT_SECRET` | Secret used for signing and verifying JWTs. |
+| `INTERNAL_SERVICE_TOKEN` | Shared internal service authentication token. |
+| `GOOGLE_CLIENT_ID` | Google OAuth application client ID. |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth application client secret. |
+| `GOOGLE_CALLBACK_URL` | Google OAuth callback URL. |
+| `GITHUB_CLIENT_ID` | GitHub OAuth application client ID. |
+| `GITHUB_CLIENT_SECRET` | GitHub OAuth application client secret. |
+| `GITHUB_CALLBACK_URL` | GitHub OAuth callback URL. |
+| `SMTP_USER` | SMTP authentication username. |
+| `SMTP_PASS` | SMTP authentication password. |
+| `SENDER_EMAIL` | Sender email address. |
+| `FRONTEND_URL` | Public frontend origin. |
+
+The backend's production port, Node environment, AI service URL, and storage path are configured directly in Docker Compose.
+
+### AI Service
+
+| Variable | Description |
+|---|---|
+| `OPENAI_API_KEY` | OpenAI API key. |
+| `INTERNAL_SERVICE_TOKEN` | Shared internal service authentication token. |
+| `MCP_OAUTH_ENCRYPTION_KEY` | Encryption key for stored Google Drive OAuth credentials. |
+| `MCP_OAUTH_CALLBACK_URL` | Backend callback URL for Google Drive OAuth. |
+| `TAVILY_API_KEY` | Tavily API key. |
+| `DEFAULT_PARAMETERS` | Default Tavily search parameters. |
+| `GITHUB_PERSONAL_ACCESS_TOKEN` | GitHub personal access token. |
+| `YOUTUBE_API_KEY` | YouTube API key. |
+| `LANGSMITH_TRACING` | Enables or disables LangSmith tracing. Set to true to enable tracing in the deployed AI service. |
+| `LANGSMITH_API_KEY` | LangSmith API key used to authenticate tracing requests. |
+| `LANGSMITH_PROJECT` | LangSmith project name used to organise traces. |
+
+The AI service's PostgreSQL connection settings and Google Drive MCP internal service URL are supplied directly through Compose.
+
+### Google Drive MCP Team Mode
+
+The deployed Google Drive MCP server uses Team Mode configuration for its OAuth integration.
+
+| Variable | Description |
+|---|---|
+| `GOOGLE_DRIVE_MCP_CLIENT_ID` | OAuth client ID used by the Google Drive MCP server. |
+| `GOOGLE_DRIVE_MCP_CLIENT_SECRET` | OAuth client secret used by the Google Drive MCP server. |
+| `GOOGLE_DRIVE_MCP_SCOPES` | OAuth scopes requested by the server. |
+| `MCP_TEAM_MODE` | Enables or disables Team Mode. Defaults to `true` in Compose. |
+| `MCP_TEAM_ISSUER_URL` | Public issuer URL used by the Team Mode OAuth configuration. Required by Compose. |
+| `MCP_TEAM_STORE` | Team Mode credential store type. Defaults to `file` in Compose. |
+| `GOOGLE_DRIVE_MCP_RESOURCE_URL` | Resource URL advertised by the Google Drive MCP server. Required by Compose. |
+
+Configure the issuer and resource URLs using the actual public URLs expected by the Google Drive MCP Team Mode integration. They must match the URLs used by the deployed OAuth and protected-resource configuration.
+
+Do not substitute internal Docker service URLs for public issuer or resource identifiers unless the integration explicitly requires them.
+
+The Team Mode credential store uses the persistent Docker volume mounted at `/data`. Preserve this volume when updating or recreating containers; it contains application state.
+
+### Optional and Compose-Defaulted Variables
+
+Some deployment variables are optional or have defaults in Docker Compose:
+
+| Variable | Description |
+|---|---|
+| `MCP_OAUTH_ENCRYPTION_KEY` | Optional encryption key for stored OAuth credentials. |
+| `MCP_OAUTH_CALLBACK_URL` | Optional Google Drive OAuth callback configuration. |
+| `TAVILY_API_KEY` | Optional Tavily integration credential. |
+| `DEFAULT_PARAMETERS` | Defaults to `{}` when not provided. |
+| `GITHUB_PERSONAL_ACCESS_TOKEN` | Optional GitHub integration credential. |
+| `YOUTUBE_API_KEY` | Optional YouTube integration credential. |
+| `GOOGLE_DRIVE_MCP_SCOPES` | Optional OAuth scope configuration. |
+| `MCP_TEAM_MODE` | Defaults to `true`. |
+| `MCP_TEAM_STORE` | Defaults to `file`. |
+
+### Container Networking
 
 Containers communicate using the service names and internal ports defined in Docker Compose.
 
-File storage paths must also correspond to the mounted container paths rather than host machine paths.
+| Connection | Local development | Docker deployment |
+|---|---|---|
+| PostgreSQL | `localhost` | `postgres:5432` |
+| RabbitMQ | `localhost` | `rabbitmq:5672` |
+| Backend | `localhost:4000` | `backend:4000` |
+| AI Service | `localhost:8000` | `ai-service:8000` |
+| Google Drive MCP | `localhost:3100` | `google-drive-mcp:3100` |
+
+The public application traffic enters through Caddy, which forwards requests to the frontend container. The frontend's Nginx configuration handles application-level routing to the backend and Google Drive MCP server.
+
+### Persistent Storage
+
+Docker Compose manages persistent storage for PostgreSQL, RabbitMQ, RAG model cache, Google Drive MCP Team Mode data, file handoff, and Caddy.
+
+The StudyQuest uploaded-file directory is bind-mounted from the deployment host into both the backend and RAG worker containers:
+
+```text
+Host:      storage/studyquest/users
+Container: /app/storage/studyquest/users
+```
+
+The container storage paths are configured directly in Compose rather than through environment variables.
 
 ## 8. Security Considerations
 
@@ -402,20 +505,24 @@ Follow these practices when managing environment variables:
 5. Never expose secrets through frontend environment variables. Variables prefixed with `VITE_` are exposed to client-side code.
 6. Restrict access to OAuth credentials, encryption keys, and token-storage files.
 7. Use separate credentials and secrets for development and production environments.
+8. Disable tracing and external integrations that are not required for a particular environment.
+9. Preserve persistent volumes containing database data, OAuth state, and other application data when recreating containers.
 
 ## 9. Configuration Checklist
 
 Before running QuestAI, verify the following:
 
-- [ ] Each component has its own local `.env` file.
+- [ ] Each component has its own local `.env` file for local development.
 - [ ] All required values have been populated.
 - [ ] OpenAI and external integration API keys are configured where required.
 - [ ] Google and GitHub OAuth applications are configured.
 - [ ] Internal service tokens match across the relevant services.
 - [ ] The OAuth encryption key has the required Base64 format and decoded length.
-- [ ] Google Drive OAuth credential and token paths are valid.
+- [ ] Google Drive OAuth credential and token paths are valid for local standalone MCP usage.
+- [ ] Google Drive MCP Team Mode credentials and public URLs are configured for Docker deployment.
 - [ ] PostgreSQL connection settings are correct.
 - [ ] RabbitMQ connection settings are correct.
 - [ ] Backend and RAG worker use the same file storage directory.
-- [ ] Docker deployment variables are configured separately in `platform/deployment/.env`.
+- [ ] Docker deployment variables are configured separately in `deployment/.env`.
+- [ ] Required persistent Docker volumes are preserved.
 - [ ] Actual environment files and secrets are excluded from Git.

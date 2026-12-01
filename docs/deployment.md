@@ -6,6 +6,7 @@ QuestAI uses Docker and Docker Compose to package and run its application servic
 
 The deployment consists of:
 
+- Caddy reverse proxy and HTTPS entry point.
 - React frontend served through Nginx.
 - Node.js/Express backend.
 - FastAPI AI service.
@@ -18,7 +19,7 @@ Docker Compose manages the services, their configuration, networking, dependenci
 
 The deployment configuration is maintained under:
 
-`platform/deployment/`
+`deployment/`
 
 ## 2. Deployment Architecture
 
@@ -26,11 +27,14 @@ The deployment configuration is maintained under:
 
 | Service | Technology | Responsibility |
 |---|---|---|
+| Caddy | Caddy 2 | Public HTTPS entry point and reverse proxy |
 | Frontend | React + Nginx | Serve the application and proxy API/WebSocket requests |
 | Backend | Node.js + Express | Authentication, APIs, WebSockets and application coordination |
 | AI Service | FastAPI + LangGraph | AI agent, workflows, MCP client and streaming |
 | RAG Worker | Python | Process uploaded documents and generate embeddings |
 | Google Drive MCP | Node.js MCP server | Provide Google Drive integration over HTTP |
+
+Caddy handles public HTTPS traffic for the QuestAI domain and forwards requests to the frontend Nginx server. Nginx serves the React application and routes API, WebSocket and Google Drive MCP requests to their respective services.
 
 ### Infrastructure Services
 
@@ -55,7 +59,7 @@ Each application service has its own Dockerfile.
 | `platform/backend/Dockerfile` | Production Node.js/Express image |
 | `platform/ai-service/Dockerfile` | Python AI service with required MCP components |
 | `platform/rag-worker/Dockerfile` | Python document-processing worker |
-| `platform/deployment/google-drive-mcp.Dockerfile` | Google Drive MCP HTTP server |
+| `deployment/google-drive-mcp.Dockerfile` | Google Drive MCP HTTP server |
 
 The frontend and backend use multi-stage builds:
 
@@ -64,13 +68,13 @@ The frontend and backend use multi-stage builds:
 
 The AI-service image also includes the local MCP server implementations required by its stdio integrations.
 
+Application images are built separately and published to GitHub Container Registry (GHCR). The production Compose configuration references these prebuilt images rather than defining image build contexts.
+
 ## 4. Docker Compose Configuration
 
 The main Compose file is:
 
-`platform/deployment/docker-compose.yml`
-
-All application containers are built from the repository root as their build context. This allows Dockerfiles to access the relevant project directories and shared dependencies.
+`deployment/docker-compose.yml`
 
 Compose also configures:
 
@@ -108,11 +112,11 @@ Some application dependencies use `service_started`, which ensures that the depe
 
 ## 5. Nginx and Frontend Routing
 
-Nginx serves the production React application and acts as the public entry point for backend communication.
+Nginx serves the production React application and handles application-level routing for backend communication.
 
 Configuration:
 
-`platform/deployment/nginx/default.conf`
+`deployment/nginx/default.conf`
 
 The routing rules are:
 
@@ -126,21 +130,21 @@ The frontend uses same-origin API requests, so the production Vite backend URL i
 
 Nginx forwards HTTP API requests and handles WebSocket upgrade headers for real-time communication.
 
+Nginx also routes Google Drive MCP authorization, token, registration, revocation, discovery and MCP requests to the Google Drive MCP container. The service is not published directly on host port 3100; it is accessed internally through the reverse-proxy configuration.
+
 The React application's client-side routes fall back to `index.html`.
 
-The current configuration exposes HTTP on port 80. HTTPS termination and production TLS configuration must be provided separately when deploying behind a public domain.
-
-The Google Drive MCP server currently publishes port 3100 for local access. For hosted deployment, its OAuth endpoints must be routed through a publicly reachable HTTPS endpoint. The production reverse-proxy configuration and endpoint are still pending.
+Caddy listens on ports 80 and 443 and handles public HTTPS termination for questai.co.in and www.questai.co.in. It forwards incoming requests to the frontend Nginx server, which applies the application-specific routing rules.
 
 ## 6. Environment Configuration
 
 Deployment environment variables are maintained in:
 
-`platform/deployment/.env`
+`deployment/.env`
 
 A template is provided at:
 
-`platform/deployment/.env.example`
+`deployment/.env.example`
 
 Before starting the deployment:
 
@@ -169,6 +173,9 @@ QuestAI uses Docker volumes and host directory mounts to preserve data beyond co
 | `rabbitmq_data` | Docker volume | RabbitMQ broker data |
 | `rag_model_cache` | Docker volume | Cached embedding model files |
 | `google_drive_mcp_data` | Docker volume | Google Drive MCP team-mode state, including user authorization data and refresh tokens |
+| `mcp_file_handoff` | Docker volume | File handoff between AI service and Google Drive MCP |
+| `caddy_data` | Docker volume | Caddy certificates and related persistent data |
+| `caddy_config` | Docker volume | Caddy configuration state |
 | `storage/studyquest/users` | Host directory mount | Uploaded user files |
 
 The backend stores uploaded files under the mounted StudyQuest storage directory.
@@ -189,7 +196,7 @@ The backend image includes the migration files and the compiled migration runner
 
 Migrations are executed explicitly rather than automatically when the backend container starts.
 
-After PostgreSQL is running and the backend image has been built, run:
+After PostgreSQL is running and the production backend image has been pulled, run:
 
 ```bash
 docker compose run --rm --no-deps backend npm run migrate:prod
@@ -205,7 +212,7 @@ See [Database](database.md) for the schema and migration details.
 
 ## 9. Building and Starting the Deployment
 
-Run the following commands from `platform/deployment/`.
+Run the following commands from `deployment/`.
 
 ### Configure environment variables
 
@@ -223,16 +230,16 @@ docker compose config
 
 This checks the resolved Compose configuration and helps identify missing variables or configuration errors.
 
-### Build application images
+### Pull application images
 
 ```bash
-docker compose build
+docker compose pull
 ```
 
 ### Start supporting services
 
 ```bash
-docker compose up -d postgres rabbitmq google-drive-mcp
+docker compose up -d postgres rabbitmq
 ```
 
 Wait until PostgreSQL and RabbitMQ report healthy status.
@@ -324,11 +331,17 @@ After the containers have been created and started, verify the deployment in sta
 
 Also verify that uploaded files, database records, model caches and Google Drive MCP state survive container recreation.
 
+### Reverse proxy and HTTPS
+
+- Caddy starts successfully.
+- The public domain is accessible over HTTPS.
+- HTTP requests are redirected to HTTPS.
+- Nginx correctly routes API and WebSocket requests.
+- Google Drive MCP OAuth and MCP endpoints are reachable through the public reverse proxy.
+
 ## 12. Deployment Scope
 
-The current deployment targets a single-host Docker Compose environment.
-
-It provides containerized application services, shared infrastructure, persistent storage and asynchronous background processing.
+The current deployment targets a single-host Docker Compose environment. It provides HTTPS through Caddy, containerized application services, shared infrastructure, persistent storage and asynchronous background processing.
 
 It does not currently include:
 
@@ -336,7 +349,6 @@ It does not currently include:
 - Multi-host deployment.
 - High-availability infrastructure.
 - Automated horizontal scaling.
-- A configured HTTPS reverse proxy.
 - Automated CI/CD deployment pipelines.
 
 These are outside the scope of the initial deployment and can be considered separately if the application requirements grow.

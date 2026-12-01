@@ -48,6 +48,7 @@ The RAG job contains:
 
 - `file_id`
 - `file_path`
+- `file_name`
 - `user_id`
 
 Jobs are published only after the file and its database metadata have been successfully created.
@@ -170,6 +171,8 @@ Database writes are committed after the chunks have been processed. Failed trans
 
 If a document contains no usable text, embedding generation and storage are skipped.
 
+The worker currently processes one document at a time, using a single worker thread and a RabbitMQ prefetch count of one.
+
 ## 6. Progress Reporting
 
 The RAG worker publishes progress events through RabbitMQ so the frontend can receive updates while a file is being processed.
@@ -270,9 +273,14 @@ Uploaded files are stored on the filesystem, while their metadata and processed 
 
 The backend and RAG worker must be able to access the same uploaded-file storage directory because the backend publishes relative file paths and the worker resolves those paths against `STUDYQUEST_STORAGE_ROOT`.
 
-**Deployment note:** The Docker Compose configuration has not yet been deployed and currently does not configure the RAG worker to share the backend's uploaded-file storage volume. This mount must be added and validated before deployment.
 
-The database and uploaded-file storage must both be persisted independently of their application containers.
+**Deployment configuration:** The backend and RAG worker share the same uploaded-file storage directory through a Docker bind mount.
+
+Both services mount the host directory `../storage/studyquest/users` at `/app/storage/studyquest/users` and use the same `STUDYQUEST_STORAGE_ROOT` configuration.
+
+This allows the RAG worker to resolve file paths published by the backend and access the original uploaded files.
+
+The uploaded-file storage directory persists on the host independently of the application containers. PostgreSQL data and other persistent service data are maintained through Docker volumes.
 
 ## 10. Running the RAG Worker
 
@@ -292,4 +300,4 @@ The worker requires the following environment configuration:
 - PostgreSQL connection details.
 - `STUDYQUEST_STORAGE_ROOT`.
 
-Environment variables are documented in `environment-variables.md`.
+Environment variables are documented in [Environment Variables](environment-variables.md).

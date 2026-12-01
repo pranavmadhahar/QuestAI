@@ -62,7 +62,7 @@ flowchart TB
     RAG <--> Storage
 ```
 
-The diagram represents the intended application and deployment architecture, not an already deployed environment.
+The diagram represents QuestAI's current service architecture. In the hosted deployment, Caddy provides the public HTTPS entry point and forwards requests to the frontend Nginx server, which routes application requests to the appropriate backend services.
 
 ## 3. Application Components
 
@@ -216,6 +216,7 @@ The planned deployment consists of:
 
 | Container | Responsibility |
 |---|---|
+| Caddy    | Public HTTPS entry point and reverse proxy |
 | Frontend | React application served through Nginx |
 | Backend | Express application and WebSocket server |
 | AI service | FastAPI, agent orchestration and MCP client |
@@ -232,4 +233,4 @@ The backend and RAG worker mount the same uploaded-file directory, allowing the 
 
 Docker Compose defines the service configuration, networking, environment variables, dependencies and storage mounts required to run the components together.
 
-**Deployment status:** Dockerfiles and Docker Compose configuration have been prepared. Image builds, container creation and deployment validation are the next steps.
+**Deployment status:** QuestAI is deployed and accessible at [questai.co.in](https://questai.co.in). The deployment uses Docker Compose, with application images hosted on GitHub Container Registry (GHCR). Caddy handles HTTPS termination and reverse proxying, while Docker volumes and host-directory mounts provide persistent storage.

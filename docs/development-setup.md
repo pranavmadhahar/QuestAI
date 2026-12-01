@@ -31,15 +31,18 @@ The repository is organized into the following main directories:
 
 ```text
 QuestAI/
+├── deployment/
+├── docs/
 ├── platform/
 │   ├── ai-service/
 │   ├── backend/
 │   ├── database/
-│   ├── deployment/
 │   ├── frontend/
 │   ├── mcp/
 │   └── rag-worker/
-└── docs/
+├── storage/
+├── LICENSE
+└── README.md
 ```
 
 ## 3. Environment Configuration
@@ -60,6 +63,8 @@ These may include:
 - Internal service URLs.
 
 Refer to [Environment Variables](environment-variables.md) for the configuration details.
+
+Each service provides a corresponding .env.example file listing its configuration variables. Copy the relevant example to .env and configure the required values before starting the service.
 
 **Important:** Never commit actual credentials, API keys, OAuth secrets or production configuration files to the repository.
 
@@ -126,6 +131,8 @@ npm ci
 
 Configure the frontend environment variables and ensure the backend URL is accessible.
 
+VITE_BACKEND_URL is used for local development.
+
 Start the frontend development server:
 
 ```bash
@@ -151,6 +158,8 @@ uv sync
 The MCP client is included as a dependency of the AI service and is installed as part of this process.
 
 Configure the required environment variables, including database connection details and AI provider credentials.
+
+LangSmith should be included among the optional integrations/configuration variables.
 
 Start the AI service:
 
@@ -183,16 +192,10 @@ Configure the required environment variables, including:
 - Document storage path.
 - Embedding model configuration.
 
-Activate the virtual environment:
-
-```bash
-source .venv/bin/activate
-```
-
 Start the worker:
 
 ```bash
-python worker.py
+uv run python worker.py
 ```
 
 The worker requires access to RabbitMQ, PostgreSQL and the uploaded-file storage used by the backend.
@@ -218,6 +221,7 @@ RabbitMQ runs in a Docker container and is started manually:
 docker start rabbitmq
 docker ps
 ```
+This command assumes that a RabbitMQ container named rabbitmq has already been created. If the container does not exist, create it before starting the service.
 
 ### Start Application Components
 
@@ -228,7 +232,7 @@ Run each application component in its own terminal:
 | Backend | `npm run dev` |
 | Frontend | `npm run dev` |
 | AI service | `uv run uvicorn src.main:app --reload` |
-| RAG worker | `python worker.py` |
+| RAG worker | `uv run python worker.py` |
 
 The Google Drive MCP server must also be available when its integration is required.
 
