@@ -76,3 +76,8 @@ cookies.txt
 
 # Runtime uploaded files
 /storage/
+
+# Playwright
+**/test-results/
+**/playwright-report/
+**/playwright/.cache/
