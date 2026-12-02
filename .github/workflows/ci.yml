@@ -118,6 +118,13 @@ jobs:
     name: AI service tests
     runs-on: ubuntu-latest
 
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_NAME: questai_test
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+
     defaults:
       run:
         working-directory: platform/ai-service

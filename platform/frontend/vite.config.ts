@@ -10,6 +10,7 @@ export default defineConfig({
     tailwindcss()
   ],
   test: {
+    include: ['src/**/*.{test,spec}.{js,ts,jsx,tsx}'],
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
     restoreMocks: true,
