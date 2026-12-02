@@ -45,9 +45,13 @@ torch = { index = "pytorch-cpu" }
 dev = [
     "jupyterlab>=4.6.4",
     "nest-asyncio>=1.6.0",
+    "pytest>=9.2.0",
 ]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
