@@ -65,6 +65,51 @@ def run_job_with_progress(file_path, file_id, file_name, user_id):
         report.close()
 
 
+def finish_message(channel, method, properties, body, error):
+    """Acknowledge or reject a job on Pika's I/O thread."""
+
+    if error is None:
+        channel.basic_ack(
+            delivery_tag=method.delivery_tag,
+        )
+        print("RAG job completed successfully")
+        return
+
+    logger.error(
+        "RAG pipeline failed: %s",
+        error,
+        exc_info=(
+            type(error),
+            error,
+            error.__traceback__,
+        ),
+    )
+
+    retry_count = get_retry_count(
+        properties.headers or {}
+    )
+
+    if retry_count + 1 >= MAX_RETRIES:
+        print("Maximum retries reached. Sending to DLQ.")
+
+        channel.basic_publish(
+            exchange=EXCHANGE,
+            routing_key=DLQ_ROUTING_KEY,
+            body=body,
+            properties=properties,
+            mandatory=True,
+        )
+
+        channel.basic_ack(
+            delivery_tag=method.delivery_tag,
+        )
+    else:
+        print("Sending job to retry queue.")
+
+        channel.basic_nack(
+            delivery_tag=method.delivery_tag,
+            requeue=False,
+        )
 
 
 def consume_rag_jobs():
@@ -127,53 +172,6 @@ def consume_rag_jobs():
             routing_key=DLQ_ROUTING_KEY,
         )
 
-        def finish_message(method, properties, body, error):
-            """
-            Acknowledge or reject a job on Pika's I/O thread.
-            This function must not be called directly from the worker thread.
-            """
-            if error is None:
-                channel.basic_ack(
-                    delivery_tag=method.delivery_tag,
-                )
-                print("RAG job completed successfully")
-                return
-
-            logger.error(
-                "RAG pipeline failed: %s",
-                error,
-                exc_info=(
-                    type(error),
-                    error,
-                    error.__traceback__,
-                ),
-            )
-
-            retry_count = get_retry_count(
-                properties.headers or {}
-            )
-
-            if retry_count + 1 >= MAX_RETRIES:
-                print("Maximum retries reached. Sending to DLQ.")
-
-                channel.basic_publish(
-                    exchange=EXCHANGE,
-                    routing_key=DLQ_ROUTING_KEY,
-                    body=body,
-                    properties=properties,
-                    mandatory=True,
-                )
-
-                channel.basic_ack(
-                    delivery_tag=method.delivery_tag,
-                )
-            else:
-                print("Sending job to retry queue.")
-
-                channel.basic_nack(
-                    delivery_tag=method.delivery_tag,
-                    requeue=False,
-                )
 
         def process_message(ch, method, properties, body):
             """
@@ -241,6 +239,7 @@ def consume_rag_jobs():
                 try:
                     connection.add_callback_threadsafe(
                         lambda: finish_message(
+                            channel,
                             method,
                             properties,
                             body,
