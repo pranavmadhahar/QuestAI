@@ -16,6 +16,10 @@
 
 <p align="center">
   <a href="https://questai.co.in">🌐 Live Application: questai.co.in</a>
+  <br />
+  <a href="https://github.com/pranavmadhahar/QuestAI/actions/workflows/ci.yml">
+    <img src="https://github.com/pranavmadhahar/QuestAI/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+  </a>
 </p>
 
 </div>
@@ -267,6 +271,86 @@ For a detailed explanation, see [Architecture Documentation](docs/architecture.m
 
 ---
 
+## Testing & Continuous Integration
+
+QuestAI includes automated tests across its backend, AI service, RAG worker, frontend components, and browser-based end-to-end workflows.
+
+### Test Summary
+
+| Component | Testing Framework | Tests |
+|---|---|---:|
+| Backend | Node.js Test Runner, Supertest | 17 |
+| AI Service | pytest | 6 |
+| RAG Worker | pytest | 5 |
+| Frontend Components | Vitest, React Testing Library | 7 |
+| End-to-End | Playwright | 3 |
+| **Total** | | **38** |
+
+### Test Coverage
+
+- **Backend:** API endpoints, authentication, and data-related functionality.
+- **AI Service:** Content moderation and failure handling.
+- **RAG Worker:** Document processing, message acknowledgements, retries, and dead-letter queue handling.
+- **Frontend:** Message composer and protected routes.
+- **End-to-End:** Unauthenticated access, guest sessions, and session restoration.
+
+### Running Tests Locally
+
+Run the test suites independently from their respective service directories.
+
+**Backend**
+```bash
+cd platform/backend
+npm test
+```
+
+**AI Service**
+```bash
+cd platform/ai-service
+uv run pytest
+```
+
+**RAG Worker**
+```bash
+cd platform/rag-worker
+uv run pytest
+```
+
+**Frontend Component Tests**
+```bash
+cd platform/frontend
+npm test
+```
+
+**End-to-End Tests**
+```bash
+cd platform/frontend
+npm run test:e2e
+```
+
+The backend tests require a configured PostgreSQL test database with the required migrations applied.
+
+### Continuous Integration
+
+GitHub Actions provides automated CI for the project.
+
+The workflow runs on:
+- Pushes to the `main` branch.
+- Pull requests targeting the `main` branch.
+
+The pipeline contains four independent jobs:
+
+1. **Backend:** Installs dependencies, runs database migrations, executes backend tests, and builds the application.
+2. **AI Service:** Installs Python dependencies and executes pytest.
+3. **RAG Worker:** Installs Python dependencies and executes pytest.
+4. **Frontend:** Runs component tests, linting, production build, and Playwright end-to-end tests.
+
+This helps verify changes across the application's services before they are integrated into the main branch.
+
+[View GitHub Actions Workflows](https://github.com/pranavmadhahar/QuestAI/actions)
+
+---
+
 ## Getting Started
 
 QuestAI is designed to run locally using the development environment or through its Docker Compose deployment setup.
@@ -330,6 +414,14 @@ QuestAI is deployed and accessible at [questai.co.in](https://questai.co.in).
 The application brings together its core services, conversational workflows, knowledge management, document processing, AI integrations and containerised architecture.
 
 The project is now focused on refinement, validation and showcasing the completed application.
+
+---
+
+### Future Improvements
+
+- **Agent Evaluations:** Introduce systematic evaluation of AI agents to assess response quality, task completion, tool usage, reasoning consistency, and reliability across different workflows.
+- Expand test coverage and improve observability across services.
+- Further optimize RAG performance, retrieval quality, and resource utilization.
 
 ---
 
