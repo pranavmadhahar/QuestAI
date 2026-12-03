@@ -131,6 +131,9 @@ def test_moderate_input_rejects_flagged_content():
     assert exc_info.value.detail == (
         "I can't help with that request. Please rephrase it."
     )
+    assert exc_info.value.headers == {
+        "X-Error-Code": "CONTENT_POLICY_VIOLATION",
+    }
 
 def test_moderate_input_returns_503_when_moderation_fails():
     client = SimpleNamespace(

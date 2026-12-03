@@ -12,6 +12,7 @@ import app from "./app.js";
 import {
     requestAiServiceStream,
     requestTestService,
+    isContentPolicyViolation,
 } from "./studyquest/api/services/aiService.js";
 
 import { deleteUserStorage } from "./fileStorage.js";
@@ -346,7 +347,9 @@ wsServer.on("connection", async (ws, req) => {
                 ws.send(
                     JSON.stringify({
                         type: "error",
-                        message: "Failed to get AI response",
+                        message: isContentPolicyViolation(error)
+                            ? "Your message couldn't be processed because it violates our content safety guidelines. Please try a different request."
+                            : "Failed to get AI response",
                     }),
                 );
             }

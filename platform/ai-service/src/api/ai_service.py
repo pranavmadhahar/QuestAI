@@ -75,6 +75,9 @@ async def moderate_input(
                 "I can't help with that request. "
                 "Please rephrase it."
             ),
+            headers={
+                "X-Error-Code": "CONTENT_POLICY_VIOLATION",
+            },
         )
 
 

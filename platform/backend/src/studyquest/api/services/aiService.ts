@@ -231,3 +231,13 @@ export async function requestAiServiceStream(
 
     return completePayload;
 }
+
+// recognize and map the error
+export function isContentPolicyViolation(error: unknown): boolean {
+    return (
+        axios.isAxiosError(error) &&
+        error.response?.status === 400 &&
+        error.response.headers?.["x-error-code"] ===
+            "CONTENT_POLICY_VIOLATION"
+    );
+}
