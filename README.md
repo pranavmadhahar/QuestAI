@@ -52,7 +52,15 @@ Throughout its development, I focused on understanding the higher-level architec
 
 This meant moving beyond implementing isolated features and exploring broader engineering concepts such as service boundaries, authentication across services, asynchronous processing, real-time communication, AI orchestration, retrieval pipelines, external tool integrations and deployment.
 
-I used AI assistance as a development and learning companion throughout this process, while actively engaging with architectural decisions, implementation logic, technical trade-offs and problem-solving.
+### AI-Assisted Development & Collaboration
+
+QuestAI was developed through an iterative, AI-assisted collaborative process. I worked with AI throughout the entire development lifecycle, beginning with brainstorming and architectural exploration and continuing through technology selection, implementation, debugging, integration, refinement and deployment.
+
+I approached AI not merely as a code-generation tool, but as a development collaborator and learning assistant. Our interactions involved exploring architectural alternatives, understanding unfamiliar technologies, evaluating implementation approaches, investigating errors, resolving integration challenges and refining the overall system.
+
+The development process was collaborative and iterative. I directed the project, defined requirements, explored technical decisions, evaluated suggestions, and worked through the implementation and integration of individual components. AI contributed ideas, explanations, code, alternatives and problem-solving assistance, while I remained actively involved in understanding the resulting system and its engineering trade-offs.
+
+This approach allowed me to work beyond my existing technical experience, learn unfamiliar concepts in context and progressively develop an understanding of how individual technologies and services fit together within a larger application.
 
 ### Prior Technical Learning & Preparation
 
