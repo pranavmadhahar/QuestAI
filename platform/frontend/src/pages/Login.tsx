@@ -140,7 +140,7 @@ const Login = () => {
             <div className="relative mx-auto grid min-h-dvh max-w-7xl grid-cols-1 lg:grid-cols-2">
 
                 {/* LEFT: QuestAI introduction */}
-                <section className="order-2 flex flex-col justify-center px-7 py-12 sm:px-12 lg:order-1 lg:px-16 lg:pb-28 lg:pt-16">
+                <section className="order-1 flex flex-col justify-center px-7 py-12 sm:px-12 lg:order-1 lg:px-16 lg:pb-28 lg:pt-16">
 
                     {/* Branding */}
                     <div className="mb-16 lg:mb-20">
@@ -237,7 +237,7 @@ const Login = () => {
                 </section>
 
                 {/* RIGHT: Authentication */}
-                <section className="order-1 flex items-center justify-center px-5 pb-8 pt-16 sm:px-10 sm:py-16 lg:order-2 lg:px-12 lg:pb-28 lg:pt-16">
+                <section className="order-2 flex items-center justify-center px-5 pb-8 pt-16 sm:px-10 sm:py-16 lg:order-2 lg:px-12 lg:pb-28 lg:pt-16">
 
                     <div className="w-full max-w-lg">
 
