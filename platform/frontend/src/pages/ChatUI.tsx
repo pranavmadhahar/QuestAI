@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { toast } from 'react-toastify';
+import { Menu } from 'lucide-react'
 import axios from 'axios'
 
 import { AppContext } from '../context/AppContextDefinition'
@@ -31,6 +32,7 @@ type ChatMessage =
 /** Main chat interface coordinating conversations, AI responses, and real-time interactions. */
 const ChatUI = () => {
   const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
@@ -73,6 +75,22 @@ const ChatUI = () => {
       setError(errorMessage)
     }
   }, [])
+
+  useEffect(() => {
+    if (!mobileOpen) return
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileOpen(false)
+      }
+    }
+
+    window.addEventListener('keydown', handleEscape)
+
+    return () => {
+      window.removeEventListener('keydown', handleEscape)
+    }
+  }, [mobileOpen])
 
   // Manage the WebSocket connection, authentication, reconnection, and cleanup.
   useEffect(() => {
@@ -667,10 +685,13 @@ const ChatUI = () => {
     return <p className="text-sm text-red-400">Unsupported response format.</p>
   }
   // Render the sidebar, conversation history, and message composer.
+  
   return (
     <div className="flex h-dvh overflow-hidden bg-zinc-950">
       <Sidebar
-        collapsed={collapsed}
+        collapsed={collapsed && !mobileOpen}
+        mobileOpen={mobileOpen}
+        onMobileClose={() => setMobileOpen(false)}
         onToggle={() => setCollapsed((previous) => !previous)}
         onNewChat={handleNewChat}
         onSelectConversation={handleSelectConversation}
@@ -681,27 +702,45 @@ const ChatUI = () => {
       />
 
       <main
-        className={`flex min-w-0 flex-1 flex-col transition-[margin-left] duration-200 ${
-          collapsed ? 'ml-[68px]' : 'ml-[260px]'
+        className={`flex min-h-0 min-w-0 flex-1 flex-col transition-[margin-left] duration-200 ${
+          collapsed ? 'lg:ml-[68px]' : 'lg:ml-[260px]'
         }`}
       >
+        {/* Mobile header */}
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-zinc-800 px-3 lg:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open navigation menu"
+            aria-expanded={mobileOpen}
+            aria-controls="questai-sidebar"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800"
+          >
+            <Menu size={22} />
+          </button>
 
-        <div className="flex-1 space-y-4 overflow-y-auto p-4">
+          <span className="shrink-0 font-orbitron text-lg font-semibold">
+            <span className="text-zinc-50">Quest</span>
+            <span className="text-teal-300">AI</span>
+          </span>
+        </header>
+
+        {/* Conversation area */}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:p-4 lg:p-6">
           {messages.length === 0 ? (
-            <div className="flex min-h-full flex-col items-center justify-center px-6 text-center">
-
-              <p className="text-lg font-medium text-zinc-100">
+            <div className="flex min-h-full flex-col items-center justify-center px-4 text-center">
+              <p className="text-base font-medium text-zinc-100 sm:text-lg">
                 {isGuest ? 'Your' : 'Your next'}{' '}
                 <span className="font-orbitron text-teal-400">Quest</span>
                 {' begins here'}
                 {!isGuest && firstName ? `, ${firstName}` : ''}.
               </p>
 
-              <h1 className="mt-4 text-3xl font-medium tracking-tight text-zinc-100">
+              <h1 className="mt-4 text-2xl font-medium tracking-tight text-zinc-100 sm:text-3xl">
                 Where will your curiosity take you?
               </h1>
 
-              <p className="mt-3 text-lg text-zinc-100">
+              <p className="mt-3 text-base text-zinc-100 sm:text-lg">
                 Every <span className="font-orbitron text-teal-400">Quest</span> leads somewhere...
               </p>
 
@@ -709,13 +748,12 @@ const ChatUI = () => {
                 Ask a question, explore an idea, or bring something you're learning.
                 Let's discover it together.
               </p>
-
             </div>
           ) : (
             messages.map((message) => (
               <div
                 key={message.id}
-                className={`mx-auto max-w-3xl ${
+                className={`mx-auto w-full max-w-3xl min-w-0 ${
                   message.role === 'user' ? 'text-right' : 'text-left'
                 }`}
               >
@@ -724,13 +762,13 @@ const ChatUI = () => {
                 </span>
 
                 {message.role === 'user' ? (
-                  <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
+                  <p className="break-words whitespace-pre-wrap text-sm leading-6 text-zinc-100">
                     {message.content}
                   </p>
                 ) : 'response' in message ? (
                   renderResponse(message.response)
                 ) : (
-                  <p className="whitespace-pre-wrap text-sm leading-6 text-zinc-100">
+                  <p className="break-words whitespace-pre-wrap text-sm leading-6 text-zinc-100">
                     {message.streamingText || (
                       <span className="text-zinc-500">Thinking...</span>
                     )}
@@ -752,13 +790,14 @@ const ChatUI = () => {
             )}
 
           {error && (
-            <p className="mx-auto max-w-3xl text-sm text-red-400">
+            <p className="mx-auto max-w-3xl break-words text-sm text-red-400">
               {error}
             </p>
           )}
         </div>
 
-        <div className="shrink-0 p-4">
+        {/* Message composer */}
+        <div className="shrink-0 border-t border-zinc-900 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4">
           <div className="mx-auto w-full max-w-3xl">
             <ChatComposer onSend={handleSend} disabled={isLoading} />
           </div>
@@ -766,6 +805,7 @@ const ChatUI = () => {
       </main>
     </div>
   )
+
 }
 
 export default ChatUI

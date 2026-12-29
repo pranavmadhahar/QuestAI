@@ -73,9 +73,9 @@ const ChatComposer = ({
           rows={1}
           disabled={disabled}
           aria-label="Message"
-          className="max-h-40 min-h-8 -mx-3 w-[calc(100%+1.5rem)] resize-none
+          className="max-h-40 min-h-10 -mx-3 w-[calc(100%+1.5rem)] resize-none
             overflow-y-auto border-0 bg-transparent
-            py-2 pl-4 pr-12 text-sm leading-6 text-zinc-100
+            py-2 pl-4 pr-14 text-base leading-6 text-zinc-100 sm:text-sm
             caret-teal-400
             outline-none ring-0! ring-offset-0! shadow-none!
             focus:outline-none! focus:ring-0! focus:ring-offset-0!
@@ -90,7 +90,7 @@ const ChatComposer = ({
           disabled={disabled || !message.trim()}
           aria-label="Send message"
           title="Send message"
-          className="absolute bottom-3 right-3 flex h-8 w-8
+          className="absolute bottom-2.5 right-2.5 flex h-9 w-9
             items-center justify-center rounded-xl bg-teal-500
             text-xl font-bold text-zinc-950
             transition-colors hover:bg-teal-400

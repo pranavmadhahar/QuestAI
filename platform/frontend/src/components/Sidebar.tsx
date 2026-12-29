@@ -20,6 +20,7 @@ import {
   Trash2,
   UserRound,
   Upload,
+  X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Conversation } from '../types/Conversation'
@@ -58,7 +59,9 @@ type NoteSummary = {
 
 type SidebarProps = {
   collapsed: boolean
+  mobileOpen: boolean
   onToggle: () => void
+  onMobileClose: () => void
   onNewChat: () => void
   onExploreQuestAI: () => void
   onSelectConversation: (conversationId: string) => void
@@ -80,7 +83,9 @@ const navigationItems = [
 /** Provides the main application navigation, resource lists, and account actions. */
 const Sidebar = ({
   collapsed,
+  mobileOpen,
   onToggle,
+  onMobileClose,
   onNewChat,
   onExploreQuestAI,
   onSelectConversation,
@@ -203,6 +208,7 @@ const Sidebar = ({
   const handleGoogleDriveClick = () => {
     setActiveItem('Google Drive')
     setShowDriveConfirmation(true)
+    onMobileClose()
   }
 
   // Start Google Drive authorization or handle an existing connection.
@@ -408,6 +414,7 @@ const Sidebar = ({
       if (data.success) {
         setShowAccountMenu(false)
         toast.success(data.message)
+        onMobileClose()
         navigate('/email-verify')
       } else {
         toast.error(data.message || 'Unable to send verification code.')
@@ -473,6 +480,10 @@ const Sidebar = ({
       onClick={() => {
         setActiveItem(label)
         onClick?.()
+
+        if (onClick) {
+          onMobileClose()
+        }
       }}
       title={collapsed ? label : undefined}
       aria-current={activeItem === label ? 'page' : undefined}
@@ -626,12 +637,31 @@ const Sidebar = ({
 
   return (
     <>
+      {/* Mobile backdrop */}
+      <button
+        type="button"
+        aria-label="Close navigation menu"
+        tabIndex={mobileOpen ? 0 : -1}
+        onClick={onMobileClose}
+        className={`fixed inset-0 z-30 bg-black/60
+          transition-opacity lg:hidden ${
+            mobileOpen
+              ? 'opacity-100'
+              : 'pointer-events-none opacity-0'
+          }`}
+      />
+
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex h-dvh shrink-0
-          flex-col overflow-hidden border-r border-zinc-800
-          bg-zinc-950 text-zinc-100
-          transition-[width] duration-200 ease-in-out
-          ${collapsed ? 'w-[68px]' : 'w-[260px]'}`}
+        id="questai-sidebar"
+        aria-label="QuestAI navigation"
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh
+          shrink-0 flex-col overflow-hidden
+          border-r border-zinc-800 bg-zinc-950 text-zinc-100
+          transition-[width,transform] duration-200 ease-in-out
+          w-[min(85vw,320px)]
+          ${collapsed ? 'lg:w-[68px]' : 'lg:w-[260px]'}
+          ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}
+          lg:translate-x-0`}
       >
         {/* Brand and toggle */}
         <div
@@ -661,6 +691,7 @@ const Sidebar = ({
                 onClick={() => {
                   setActiveItem('New Chat')
                   onNewChat()
+                  onMobileClose()
                 }}
                 aria-label="QuestAI home"
                 className="min-w-0"
@@ -670,15 +701,30 @@ const Sidebar = ({
                 </span>
               </button>
 
+              {/* Mobile close button */}
+              <button
+                type="button"
+                onClick={onMobileClose}
+                aria-label="Close navigation menu"
+                title="Close navigation menu"
+                className="flex h-8 w-8 shrink-0 items-center
+                  justify-center rounded-lg text-zinc-400
+                  transition-colors hover:bg-zinc-800
+                  hover:text-teal-300 lg:hidden"
+              >
+                <X size={19} strokeWidth={1.8} />
+              </button>
+
+              {/* Desktop collapse button */}
               <button
                 type="button"
                 onClick={onToggle}
                 aria-label="Collapse sidebar"
                 title="Collapse sidebar"
-                className="flex h-8 w-8 shrink-0 items-center
+                className="hidden h-8 w-8 shrink-0 items-center
                   justify-center rounded-lg text-zinc-400
                   transition-colors hover:bg-zinc-800
-                  hover:text-teal-300"
+                  hover:text-teal-300 lg:flex"
               >
                 <PanelLeftClose size={18} strokeWidth={1.7} />
               </button>
@@ -833,7 +879,10 @@ const Sidebar = ({
                         className="group flex min-w-0 items-center rounded-md hover:bg-zinc-800"
                       >
                         <button
-                          onClick={() => onSelectConversation(conversation.id)}
+                          onClick={() => {
+                            onSelectConversation(conversation.id)
+                            onMobileClose()
+                          }}
                           type="button"
                           title={conversation.title}
                           className="min-w-0 flex-1 truncate px-3 py-2 text-left text-xs text-zinc-400 hover:text-zinc-100"
@@ -1057,6 +1106,7 @@ const Sidebar = ({
                         role="menuitem"
                         onClick={() => {
                           setShowAccountMenu(false)
+                          onMobileClose()
                           navigate('/reset-password')
                         }}
                         className="w-full rounded-md px-3 py-2
@@ -1076,6 +1126,7 @@ const Sidebar = ({
                     role="menuitem"
                     onClick={() => {
                       setShowAccountMenu(false)
+                      onMobileClose()
                       void handleLogout()
                     }}
                     className="w-full rounded-md px-3 py-2
