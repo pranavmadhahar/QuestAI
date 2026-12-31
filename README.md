@@ -7,7 +7,7 @@
 </p>
 
 <p>
-  An AI-powered learning and research platform.
+  An AI-powered learning, research and workspace management platform.
 </p>
 
 <p>
@@ -28,13 +28,13 @@
 
 ## About QuestAI
 
-QuestAI is an AI-powered learning and research platform designed to help you explore ideas, build knowledge, challenge yourself and turn curiosity into understanding.
+QuestAI is an AI-powered learning, research and workspace management platform designed to help you explore ideas, build knowledge, challenge yourself and turn curiosity into understanding.
 
 Built around an **immersive, fluid, intuitive and user-centric experience**, QuestAI reimagines how people interact with applications through a natural language-based interface.
 
 **Natural language is the interface. Interaction brings it to life.**
 
-Rather than relying on conventional navigation and disconnected workflows, QuestAI brings application operations, knowledge management, learning and research into one continuous conversational experience. Users can express their intentions naturally, interact with contextual UI components and accomplish tasks through AI-orchestrated workflows.
+Rather than relying on conventional navigation and disconnected workflows, QuestAI brings workspace management, knowledge organisation, learning, research and application operations into one continuous conversational experience. Its dedicated workspaces provide a structured environment to organise knowledge and manage personal notes, while AI-orchestrated workflows help users explore information, interact with contextual UI components and accomplish tasks through natural conversation.
 
 ## Motivation & Learning Journey
 
@@ -110,31 +110,37 @@ An immersive, fluid, intuitive and user-centric experience built around a natura
 
 **Natural language is the interface. Interaction brings it to life.**
 
-### 2. Personal Knowledge Management
+### 2. Workspace Management
 
-Build and organise your personal knowledge workspace with domains, subdomains and uploaded documents. Create, manage, retrieve, update and download your learning resources through natural language interactions.
+QuestAI provides two complementary workspaces to help you organise, maintain and build your personal knowledge.
 
-### 3. Personal Notes Workspace
+#### 2.1. Domains Workspace
 
-Maintain a dedicated Personal Notes folder to capture and organise your knowledge. Save AI-generated notes from conversations, research and YouTube transcripts, or create your own notes. Move notes into your knowledge domains whenever you're ready to explore them further, ask questions, study their contents or generate interactive tests.
+Build a structured knowledge repository by organising your learning materials into domains and subdomains. Create and manage knowledge areas, upload documents, and organise related resources within their respective domains. Explore, retrieve, update and download your resources through natural language interactions.
 
-### 4. Intelligent Document Processing & Retrieval
+#### 2.2. Personal Notes Workspace
 
-Organise your learning materials within your Domains folder, structured into domains and subdomains. Upload documents and let QuestAI's RAG pipeline process, chunk, embed and index their contents, transforming them into searchable knowledge.
+Maintain a dedicated Personal Notes space to capture and organise your knowledge. Create your own notes or save AI-generated notes from conversations, research and YouTube transcripts. When you're ready to explore a note further, move it into your knowledge domains to ask questions, study its contents or generate interactive tests.
+
+**Organise your knowledge. Capture your ideas. Connect learning with discovery.**
+
+### 3. Intelligent Document Processing & Retrieval
+
+Process documents stored in your Domains workspace through QuestAI's RAG pipeline. The pipeline chunks, embeds and indexes document contents, transforming them into searchable knowledge.
 
 Explore your materials through semantic and full-text retrieval, ask contextual questions, study the content and generate your choice of interactive tests — multiple-choice (MCQ) or open-ended — with personalised feedback on your responses.
 
 **Organise → Upload → Process → Explore → Learn → Test → Receive Feedback**
 
-### 5. Interactive Learning & Assessment
+### 4. Interactive Learning & Assessment
 
 Explore concepts, learn from your personal knowledge base and challenge yourself through interactive assessments. Engage with questions, submit answers and receive feedback within the conversation.
 
-### 6. YouTube-Based Learning
+### 5. YouTube-Based Learning
 
 Discover relevant educational videos through conversational searches. Explore video content, work with transcripts and turn valuable learning material into structured notes that can be saved to your Personal Notes folder or incorporated into your knowledge workspace.
 
-### 7. Google Drive Integration
+### 6. Google Drive Integration
 
 Connect your Google Drive through individual user authorization and work with files that QuestAI is permitted to access.
 
@@ -142,19 +148,19 @@ QuestAI uses Google's `drive.file` OAuth scope, which limits access to files cre
 
 The integration supports QuestAI-managed file workflows, subject to the available Drive tools and file-level permissions. Importing arbitrary existing Drive files requires an explicit supported file-selection flow.
 
-### 8. Research & Knowledge Discovery
+### 7. Research & Knowledge Discovery
 
 Explore research papers and academic publications, discover relevant sources, and generate summaries to understand their key ideas and findings. Go beyond simple searches with multi-step, complex research workflows that investigate topics, gather information and synthesise findings.
 
-### 9. Knowledge Graph & Connected Knowledge
+### 8. Knowledge Graph & Connected Knowledge
 
 Explore relationships and connections between information through Knowledge Graph capabilities. Extend knowledge exploration beyond individual documents by working with connected information and graph-based knowledge operations.
 
-### 10. Task-Oriented AI Assistance
+### 9. Task-Oriented AI Assistance
 
 Go beyond question answering. Use natural language to initiate workflows, manage resources, perform operations and accomplish tasks through AI-orchestrated capabilities and contextual interactions.
 
-### 11. Persistent AI Workflows
+### 10. Persistent AI Workflows
 
 QuestAI maintains AI workflow state and checkpoints in PostgreSQL, supporting stateful, multi-step interactions. Supported workflows can resume from saved execution states, helping preserve continuity across interactions.
 
