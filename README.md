@@ -68,6 +68,7 @@ Before undertaking QuestAI, I explored the following technologies and concepts t
 
 | Area                                  | Technologies & Concepts                                            |
 | ------------------------------------- | ------------------------------------------------------------------ |
+| Programming Languages                 | Typescript
 | Caching and Data Management           | Redis                                                              |
 | Real-time Communication               | WebSockets                                                         |
 | Messaging and Asynchronous Processing | Messaging Queues, BullMQ, RabbitMQ                                 |
