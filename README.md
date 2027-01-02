@@ -308,6 +308,14 @@ QuestAI includes automated tests across its backend, AI service, RAG worker, fro
 - **Frontend:** Message composer and protected routes.
 - **End-to-End:** Unauthenticated access, guest sessions, and session restoration.
 
+### Tracing & Observability
+
+QuestAI uses **LangSmith tracing** during AI workflow development and debugging.
+
+LangSmith traces help inspect LangGraph executions, follow workflow behaviour and investigate issues across graph execution. This has been useful for debugging workflows and refining their execution.
+
+Tracing currently serves as a development and debugging aid; systematic evaluation of AI-generated responses and agent behaviour is planned as a future enhancement.
+
 ### Running Tests Locally
 
 Run the test suites independently from their respective service directories.
@@ -423,19 +431,21 @@ Detailed technical documentation is maintained separately to keep the root READM
 
 ## Project Status
 
-QuestAI is deployed and accessible at [questai.co.in](https://questai.co.in).
+QuestAI is an actively evolving project, currently deployed and accessible at [questai.co.in](https://questai.co.in).
 
 The application brings together its core services, conversational workflows, knowledge management, document processing, AI integrations and containerised architecture.
 
-The project is now focused on refinement, validation and showcasing the completed application.
+Core application functionality and supporting infrastructure have been implemented, with automated testing and continuous integration in place. Development continues through refinement, validation, performance improvements and planned enhancements to AI workflow reliability.
+
+The project remains a work in progress, with further engineering improvements planned as the system evolves.
 
 ---
 
 ### Future Improvements
 
-- **Agent Evaluations:** Introduce systematic evaluation of AI agents to assess response quality, task completion, tool usage, reasoning consistency, and reliability across different workflows.
-- Expand test coverage and improve observability across services.
-- Further optimize RAG performance, retrieval quality, and resource utilization.
+- **Agent Evaluations:** Build on existing testing and LangSmith tracing by introducing systematic evaluations of AI agents. Assess response quality, task completion, tool usage, reasoning consistency and reliability across different workflows.
+- Expand automated test coverage and observability across services.
+- Further optimise RAG performance, retrieval quality and resource utilisation.
 
 ---
 
